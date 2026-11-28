@@ -139,7 +139,10 @@
   const pageMode = params.has('page') || params.has('panel');
   const secondsParam = Number(params.get('s') || 47);
   const initialSeconds = Number.isFinite(secondsParam) ? Math.max(0, Math.min(3600, Math.ceil(secondsParam))) : 47;
-  const initialMode = params.get('mode') === 'shutdown' ? 'shutdown' : 'hibernate';
+  const initialMode = ['shutdown', 'hibernate', 'display'].includes(params.get('mode')) ? params.get('mode') : 'hibernate';
+  // ?show=1 renders the display-only status board; ?done=1 is its confirmed-idle state.
+  const showMode = params.has('show');
+  const doneMode = showMode && params.has('done');
   const initialBackground = ['solid', 'glass', 'blur'].includes(params.get('bg')) ? params.get('bg') : 'solid';
   const colorParam = (params.get('color') || '').toLowerCase();
   const initialColor = /^#[0-9a-f]{6}$/.test(colorParam) ? colorParam : null;
@@ -328,10 +331,12 @@
 
   function initialState() {
     const waitingInitial = waitMode || quietMode || stuckMode || armedMode;
-    const hasTasks = waitMode || stuckMode || busyMode;
+    const hasTasks = showMode ? !doneMode : (waitMode || stuckMode || busyMode);
+    const startedAt = Date.now() - 2 * 60 * 60 * 1000;
     return {
       data: {
-        supported: true, platform: 'win32', phase: waitingInitial ? 'armed' : (pageMode ? 'idle' : 'counting'), mode: initialMode,
+        supported: true, platform: 'win32', phase: showMode ? 'showing' : waitingInitial ? 'armed' : (pageMode ? 'idle' : 'counting'),
+        mode: showMode ? 'display' : initialMode,
         fullscreenOnWait: ((waitMode || quietMode || stuckMode) && !pageMode) || dismissedMode,
         backgroundStyle: initialBackground, countdownColor: initialColor, countdownSeconds: 60, quietSeconds: 20,
         remainingSeconds: initialSeconds, quietRemainingSeconds: (quietMode || (armedMode && !hasTasks)) ? 12 : 0, deadline: null,
@@ -341,16 +346,25 @@
         stuckAfterSeconds: 600,
         busy: {
           available: true,
+          jobsAvailable: true,
           agentsRunning: hasTasks ? 2 : 0,
           inboxPending: hasTasks ? 3 : 0,
           jobsRunning: hasTasks ? 1 : 0,
           total: hasTasks ? 6 : 0,
         },
+        display: showMode ? {
+          startedAt,
+          updatedAt: Date.now(),
+          finished: doneMode ? 24 : 18,
+          completedAt: doneMode ? Date.now() - 30 * 1000 : null,
+          lastChangeAt: doneMode ? Date.now() - 60 * 1000 : Date.now() - 5 * 60 * 1000,
+          quietRemainingSeconds: 0,
+        } : null,
         error: null, lastExecution: null,
       },
       ready: true, offline: false, busy: false, note: null, noteCode: null, notePhase: null,
       preview: previewMode,
-      waitPresentation: dismissedMode ? { kind: 'dismissed' } : { kind: 'auto' },
+      presentation: dismissedMode ? { kind: 'dismissed' } : { kind: 'auto' },
     };
   }
   let state = initialState();
@@ -379,23 +393,23 @@
   };
   const pluginModule = captured((spec) => spec === 'react' ? React : null);
   pluginModule.apply(ctx);
-  const { reduceWaitPresentation } = pluginModule.internals;
+  const { reducePresentation } = pluginModule.internals;
 
   const update = (fields, data) => {
     const previous = state;
     const nextData = data ? { ...previous.data, ...data } : previous.data;
-    const nextPresentation = fields && 'waitPresentation' in fields
-      ? fields.waitPresentation
+    const nextPresentation = fields && 'presentation' in fields
+      ? fields.presentation
       : (data
-        ? reduceWaitPresentation(previous.waitPresentation, {
+        ? reducePresentation(previous.presentation, {
           type: 'host-sync',
           prevPhase: previous.data.phase,
           nextPhase: nextData.phase,
           prevFullscreenOnWait: previous.data.fullscreenOnWait === true,
           nextFullscreenOnWait: nextData.fullscreenOnWait === true,
         })
-        : previous.waitPresentation);
-    state = { ...previous, ...fields, data: nextData, waitPresentation: nextPresentation };
+        : previous.presentation);
+    state = { ...previous, ...fields, data: nextData, presentation: nextPresentation };
     scheduleRender();
   };
 
@@ -442,12 +456,32 @@
   };
   const arm = async (mode = state.data.mode) => {
     if (!live) return true;
+    stopTimer();
+    const hasTasks = state.data.busy.total > 0;
+    if (mode === 'display') {
+      try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {}); } catch (e) {}
+      demoStatus = '进度看板演示中：只展示状态，可按 Esc 收起，取消会结束这次展示。';
+      update({ presentation: { kind: 'auto' } }, {
+        phase: 'showing',
+        mode: 'display',
+        quietRemainingSeconds: 0,
+        remainingSeconds: 0,
+        deadline: null,
+        display: {
+          startedAt: Date.now(),
+          updatedAt: Date.now(),
+          finished: 0,
+          completedAt: null,
+          lastChangeAt: Date.now(),
+          quietRemainingSeconds: state.data.quietSeconds,
+        },
+      });
+      return true;
+    }
     if (state.data.phase === 'armed') {
       update({}, { mode });
       return true;
     }
-    stopTimer();
-    const hasTasks = state.data.busy.total > 0;
     if (state.data.fullscreenOnWait) {
       try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {}); } catch (e) {}
     }
@@ -470,23 +504,27 @@
     if (!live) return true;
     stopTimer();
     demoStatus = '演示已取消。可重新打开设置或再次演示倒计时。';
-    update({}, { phase: 'idle', remainingSeconds: 0, quietRemainingSeconds: 0, deadline: null });
+    update({ presentation: { kind: 'auto' } }, { phase: 'idle', remainingSeconds: 0, quietRemainingSeconds: 0, deadline: null, display: null });
     if (document.fullscreenElement) {
       try { document.exitFullscreen?.()?.catch?.(() => {}); } catch (e) {}
     }
     return true;
   };
-  const enterWait = () => {
-    if (!live || state.data.phase !== 'armed') return false;
+  const enterPresentation = () => {
+    if (!live || (state.data.phase !== 'armed' && state.data.phase !== 'showing')) return false;
     try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {}); } catch (e) {}
-    demoStatus = '已返回全屏等待界面；按 Esc 可随时收起。';
-    update({ waitPresentation: reduceWaitPresentation(state.waitPresentation, { type: 'enter', phase: state.data.phase }) });
+    demoStatus = state.data.phase === 'showing'
+      ? '已返回进度看板；按 Esc 可随时收起。'
+      : '已返回全屏等待界面；按 Esc 可随时收起。';
+    update({ presentation: reducePresentation(state.presentation, { type: 'enter', phase: state.data.phase }) });
     return true;
   };
   const dismiss = () => {
     if (!live) return;
-    demoStatus = '全屏等待已收起，预约仍在运行；可点击页脚按钮返回。';
-    update({ waitPresentation: reduceWaitPresentation(state.waitPresentation, { type: 'dismiss', phase: state.data.phase }) });
+    demoStatus = state.data.phase === 'showing'
+      ? '进度看板已收起，展示仍在继续；可点击页脚按钮返回。'
+      : '全屏等待已收起，预约仍在运行；可点击页脚按钮返回。';
+    update({ presentation: reducePresentation(state.presentation, { type: 'dismiss', phase: state.data.phase }) });
   };
   const openPreview = () => { if (live) update({ preview: true }); };
   const closePreview = () => { if (live) update({ preview: false }); };
@@ -495,11 +533,12 @@
   const setColor = async (color) => { if (live) update({}, { countdownColor: color }); return true; };
   const setFullscreenOnWait = async (onWait) => { if (live) update({}, { fullscreenOnWait: onWait }); return true; };
   const setStayAwake = async (on) => { if (live) update({}, { stayAwake: on }); return true; };
-  const pageProps = { usePower, t, arm, cancel, force, enterWait, setMode, setBackground, setColor, setFullscreenOnWait, setStayAwake, openPreview, refresh: async () => true };
+  const pageProps = { usePower, t, arm, cancel, force, enterPresentation, setMode, setBackground, setColor, setFullscreenOnWait, setStayAwake, openPreview, refresh: async () => true };
   const Page = registered.get('goodnight');
   const Countdown = registered.get('dsh-goodnight.countdown');
   const PreviewOverlay = registered.get('dsh-goodnight.preview');
   const WaitOverlay = registered.get('dsh-goodnight.wait');
+  const BoardOverlay = registered.get('dsh-goodnight.board');
   // The DSH theme injects this globally; without it a 50% radius renders as a
   // circle here and as a squircle inside the app, so the docs would lie about
   // the shape. ?squircle=0 turns it off again for comparison.
@@ -524,6 +563,13 @@
     const node = React.createElement('div', { key: resetGeneration, style: { display: 'flex', width: '100%', height: '100%' } },
       React.createElement(Page, { ...pageProps, key: 'page' }),
       React.createElement(Countdown, { usePower, t, cancel, key: 'countdown' }),
+      BoardOverlay !== undefined ? React.createElement(BoardOverlay, {
+        usePower,
+        cancel,
+        dismiss,
+        t,
+        key: 'board',
+      }) : null,
       WaitOverlay !== undefined ? React.createElement(WaitOverlay, {
         usePower,
         cancel,
@@ -542,8 +588,14 @@
     const previous = tree;
     tree = patch(root, tree, node, false);
     if (!previous) root.appendChild(tree.dom);
-    // The page is a main-pane view, so the stand-in app behind it must go.
-    document.querySelector('.fake-app').style.display = pageMode ? 'none' : '';
+    // A takeover owns the screen. The opaque preset hides the app behind it, so
+    // the docs capture drops both stand-ins there; the translucent presets keep
+    // the fake app as the backdrop they are designed to soften.
+    const takeover = state.data.phase === 'counting' || state.data.phase === 'armed' || state.data.phase === 'showing';
+    const opaque = state.data.backgroundStyle !== 'glass' && state.data.backgroundStyle !== 'blur';
+    document.querySelector('.fake-app').style.display = pageMode || (takeover && opaque) ? 'none' : '';
+    const pageNode = document.querySelector('.ipa-page');
+    if (pageNode) pageNode.style.display = takeover && !pageMode ? 'none' : '';
     if (status.textContent !== demoStatus) status.textContent = demoStatus;
     flushEffects();
   }

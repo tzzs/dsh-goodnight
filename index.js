@@ -30,9 +30,16 @@ const PHASE_ARMED = 'armed'
 const PHASE_COUNTING = 'counting'
 const PHASE_EXECUTING = 'executing'
 const PHASE_FAILED = 'failed'
+const PHASE_SHOWING = 'showing'
+const RESERVED_PHASES = [PHASE_ARMED, PHASE_COUNTING, PHASE_SHOWING]
 
-const MODE_HIBERNATE = 'hibernate'
+/** A phase where this Host is holding a reservation and must keep watching. */
+const isReserved = (value) => RESERVED_PHASES.includes(value)
+
 const MODE_SHUTDOWN = 'shutdown'
+const MODE_HIBERNATE = 'hibernate'
+const MODE_DISPLAY = 'display'
+const MODES = [MODE_SHUTDOWN, MODE_HIBERNATE, MODE_DISPLAY]
 
 const BACKGROUND_SOLID = 'solid'
 const BACKGROUND_GLASS = 'glass'
@@ -167,7 +174,7 @@ function parseModeBody(text, currentMode) {
 	}
 	if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined
 	if (body.mode === undefined) return { mode: currentMode }
-	if (body.mode !== MODE_HIBERNATE && body.mode !== MODE_SHUTDOWN) return undefined
+	if (!MODES.includes(body.mode)) return undefined
 	return { mode: body.mode }
 }
 
@@ -211,6 +218,100 @@ function evaluateActivity(observation, baseline) {
 	return { kind: 'tolerated', nextBaseline: captureForceBaseline(observation) }
 }
 
+/** Track display episodes without giving anonymous inbox items invented identities. */
+function createDisplayTracker(startedAt, quietSeconds) {
+	const episodes = new Map()
+	let anonymousCounts = new Map()
+	let updatedAt = startedAt
+	let identifiedFinished = 0
+	let anonymousFinished = 0
+	let lastChangeAt = startedAt
+	let quietSince = null
+	let completedAt = null
+	let busy = false
+
+	return {
+		observe(observation, now) {
+			// A missing registry proves nothing about idle. Freeze the ledger and
+			// require a fresh quiet window once the registry returns.
+			if (!observation.busy.available) {
+				quietSince = null
+				completedAt = null
+				return
+			}
+			updatedAt = now
+
+			const currentKeys = new Set()
+			for (const id of observation.runningAgentIds) currentKeys.add(`agent:${id}`)
+			for (const id of observation.runningJobIds) currentKeys.add(`job:${id}`)
+			for (const key of observation.inboxItemKeys) currentKeys.add(`inbox:${key}`)
+
+			let changed = false
+			for (const [key, status] of episodes) {
+				if (status !== 'active' || currentKeys.has(key)) continue
+				// An unmounted jobs service cannot prove a job stopped, so its
+				// episode stays open instead of turning into a false finish.
+				if (!observation.busy.jobsAvailable && key.startsWith('job:')) continue
+				episodes.set(key, 'finished')
+				identifiedFinished += 1
+				changed = true
+			}
+			for (const key of currentKeys) {
+				if (episodes.get(key) !== 'active') {
+					episodes.set(key, 'active')
+					changed = true
+				}
+			}
+
+			const nextAnonymousCounts = new Map()
+			for (const [lane, count] of observation.inboxUnidentifiedCounts) {
+				if (count > 0) nextAnonymousCounts.set(lane, count)
+			}
+			const lanes = new Set([...anonymousCounts.keys(), ...nextAnonymousCounts.keys()])
+			for (const lane of lanes) {
+				const before = anonymousCounts.get(lane) ?? 0
+				const after = nextAnonymousCounts.get(lane) ?? 0
+				if (before === after) continue
+				if (after < before) anonymousFinished += before - after
+				changed = true
+			}
+			anonymousCounts = nextAnonymousCounts
+			if (changed) lastChangeAt = now
+
+			busy = observation.busy.total > 0
+			if (busy) {
+				quietSince = null
+				completedAt = null
+				return
+			}
+			if (quietSince === null) quietSince = now
+			const quietDeadline = quietSince + quietSeconds * 1000
+			if (completedAt === null && now >= quietDeadline) completedAt = quietDeadline
+		},
+
+		snapshot(now) {
+			// Zero means the quiet window is confirmed. While work is still
+			// running, the window has not started, so report the full remainder
+			// instead of a zero that a progress bar would read as complete.
+			let quietRemainingSeconds = 0
+			if (completedAt === null) {
+				const remaining = quietSince === null
+					? quietSeconds
+					: Math.ceil((quietSince + quietSeconds * 1000 - now) / 1000)
+				quietRemainingSeconds = Math.max(0, Math.min(quietSeconds, remaining))
+			}
+			return {
+				startedAt,
+				updatedAt,
+				finished: identifiedFinished + anonymousFinished,
+				completedAt,
+				lastChangeAt,
+				quietRemainingSeconds,
+			}
+		},
+	}
+}
+
 /**
  * Host half entry point.
  *
@@ -232,8 +333,8 @@ export function apply(ctx, config, environment = {}) {
 		// A blocker that never clears pins the reservation forever, so the panel
 		// starts offering a way past it after this long. It never skips on its own.
 		stuckAfterSeconds: boundedInteger(config?.stuckAfterSeconds, DEFAULT_STUCK_AFTER_SECONDS, 30, 86_400),
-		// Default is a real power-off: 关机 unless hibernate is asked for.
-		defaultMode: config?.defaultMode === MODE_HIBERNATE ? MODE_HIBERNATE : MODE_SHUTDOWN,
+		// Unknown values still fail safe to a real power-off.
+		defaultMode: MODES.includes(config?.defaultMode) ? config.defaultMode : MODE_SHUTDOWN,
 		// Default is the opaque surface: its contrast never depends on what is
 		// behind the window. The panel can override it for this Host's lifetime.
 		backgroundStyle: normalizedBackground(config?.backgroundStyle, BACKGROUND_SOLID),
@@ -257,6 +358,7 @@ export function apply(ctx, config, environment = {}) {
 
 	let phase = PHASE_IDLE
 	let mode = options.defaultMode
+	let displayTracker = null
 	let backgroundStyle = options.backgroundStyle
 	let countdownColor = options.countdownColor
 	let fullscreenOnWait = options.fullscreenOnWait
@@ -344,6 +446,7 @@ export function apply(ctx, config, environment = {}) {
 		return {
 			busy: {
 				available,
+				jobsAvailable: jobs !== undefined,
 				agentsRunning,
 				inboxPending,
 				jobsRunning,
@@ -399,12 +502,13 @@ export function apply(ctx, config, environment = {}) {
 			busy,
 			error,
 			lastExecution,
+			display: phase === PHASE_SHOWING && displayTracker !== null ? displayTracker.snapshot(now) : null,
 		}
 	}
 
 	/** Whether the machine should be held awake right now. */
 	function awakeWanted() {
-		return options.stayAwake && (phase === PHASE_ARMED || phase === PHASE_COUNTING)
+		return options.stayAwake && isReserved(phase)
 	}
 
 	/**
@@ -461,6 +565,7 @@ export function apply(ctx, config, environment = {}) {
 	function reset() {
 		revision += 1
 		phase = PHASE_IDLE
+		displayTracker = null
 		quietSince = null
 		blockedSince = null
 		blockedFingerprint = null
@@ -476,7 +581,12 @@ export function apply(ctx, config, environment = {}) {
 	 * tick later.
 	 */
 	function evaluate(now = Date.now()) {
-		if (disposed || (phase !== PHASE_ARMED && phase !== PHASE_COUNTING)) return
+		if (disposed) return
+		if (phase === PHASE_SHOWING) {
+			displayTracker?.observe(inspectBusy(), now)
+			return
+		}
+		if (phase !== PHASE_ARMED && phase !== PHASE_COUNTING) return
 		const observation = inspectBusy()
 		const check = evaluateActivity(observation, phase === PHASE_COUNTING ? forceBaseline : null)
 		if (check.kind === 'blocked') {
@@ -528,7 +638,7 @@ export function apply(ctx, config, environment = {}) {
 
 	/** Run the reserved power action. A non-zero exit or a spawn failure is reported. */
 	async function execute() {
-		if (executing || disposed) return
+		if (mode === MODE_DISPLAY || phase === PHASE_SHOWING || executing || disposed) return
 		executing = true
 		const attempt = revision
 		const actionMode = mode
@@ -592,10 +702,12 @@ export function apply(ctx, config, environment = {}) {
 	}
 
 	/**
-	 * Arm a reservation, refusing a machine or command that cannot honour it.
-	 * `entryRevision` is the revision observed when the request arrived: if the
-	 * reservation changed while the body was still uploading, this request is
-	 * stale and must not recreate it after a later cancel.
+	 * Arm a reservation, refusing a machine or registry that cannot honour it,
+	 * and a power command that cannot be resolved. Display needs no command, so
+	 * that lookup is skipped for it. `entryRevision` is the revision observed
+	 * when the request arrived: if the reservation changed while the body was
+	 * still uploading, this request is stale and must not recreate it after a
+	 * later cancel.
 	 */
 	async function arm(requestedMode, entryRevision) {
 		if (entryRevision !== undefined && revision !== entryRevision) return superseded()
@@ -608,14 +720,16 @@ export function apply(ctx, config, environment = {}) {
 			return { ok: false, code: 'agents-unavailable', message: 'the agent registry is unavailable' }
 		}
 		const attempt = ++revision
-		try {
-			await ctx.subprocess.resolveExecutable(options.shutdownCommand)
-		} catch (failure) {
-			if (disposed || revision !== attempt) return superseded()
-			return {
-				ok: false,
-				code: 'command-unavailable',
-				message: failure instanceof Error ? failure.message : String(failure),
+		if (requestedMode !== MODE_DISPLAY) {
+			try {
+				await ctx.subprocess.resolveExecutable(options.shutdownCommand)
+			} catch (failure) {
+				if (disposed || revision !== attempt) return superseded()
+				return {
+					ok: false,
+					code: 'command-unavailable',
+					message: failure instanceof Error ? failure.message : String(failure),
+				}
 			}
 		}
 		if (disposed || revision !== attempt) return superseded()
@@ -625,17 +739,25 @@ export function apply(ctx, config, environment = {}) {
 		}
 		// Invalidate any countdown lookup that started while validation yielded.
 		revision += 1
+		const now = Date.now()
 		mode = requestedMode
-		phase = PHASE_ARMED
+		displayTracker = requestedMode === MODE_DISPLAY ? createDisplayTracker(now, options.quietSeconds) : null
+		phase = requestedMode === MODE_DISPLAY ? PHASE_SHOWING : PHASE_ARMED
 		quietSince = null
 		blockedSince = null
 		blockedFingerprint = null
 		forceBaseline = null
 		deadline = null
 		error = null
-		ctx.logger.info(`dsh-goodnight: armed for ${mode} after ${options.quietSeconds}s quiet`)
-		// Keep the machine awake for as long as this reservation is pending; a
-		// sleeping Host cannot fire its own countdown.
+		if (displayTracker !== null) displayTracker.observe(inspectBusy(), now)
+		if (phase === PHASE_SHOWING) {
+			ctx.logger.info('dsh-goodnight: showing live task progress without a power action')
+		} else {
+			ctx.logger.info(`dsh-goodnight: armed for ${mode} after ${options.quietSeconds}s quiet`)
+		}
+		// Keep the machine awake for as long as this reservation is pending: a
+		// sleeping Host cannot fire its countdown, and a sleeping display cannot
+		// show the board.
 		void syncAwake()
 		return { ok: true }
 	}
@@ -687,7 +809,7 @@ export function apply(ctx, config, environment = {}) {
 			}
 			const parsed = parseModeBody(text, mode)
 			if (parsed === undefined) {
-				sendJson(res, 400, { code: 'bad-request', message: 'body must be {"mode":"hibernate"|"shutdown"}' })
+				sendJson(res, 400, { code: 'bad-request', message: 'body must be {"mode":"shutdown"|"hibernate"|"display"}' })
 				return
 			}
 			const outcome = await arm(parsed.mode, entryRevision)
@@ -727,18 +849,18 @@ export function apply(ctx, config, environment = {}) {
 				parsed = undefined
 			}
 			if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-				sendJson(res, 400, { code: 'bad-request', message: 'body must be {"mode":"hibernate"|"shutdown"}' })
+				sendJson(res, 400, { code: 'bad-request', message: 'body must be {"mode":"shutdown"|"hibernate"|"display"}' })
 				return
 			}
-			if (parsed.mode !== MODE_HIBERNATE && parsed.mode !== MODE_SHUTDOWN) {
-				sendJson(res, 400, { code: 'bad-request', message: 'mode must be "hibernate" or "shutdown"' })
+			if (!MODES.includes(parsed.mode)) {
+				sendJson(res, 400, { code: 'bad-request', message: 'mode must be "shutdown"|"hibernate"|"display"' })
 				return
 			}
 			if (phase === PHASE_EXECUTING) {
 				sendJson(res, 409, executionConflict())
 				return
 			}
-			if (phase === PHASE_ARMED || phase === PHASE_COUNTING) {
+			if (isReserved(phase)) {
 				sendJson(res, 409, superseded())
 				return
 			}
@@ -1003,7 +1125,7 @@ export function apply(ctx, config, environment = {}) {
 	}, 'dsh-goodnight: watcher')
 
 	const nudge = () => {
-		if (phase === PHASE_ARMED || phase === PHASE_COUNTING) evaluate()
+		if (phase === PHASE_ARMED || phase === PHASE_COUNTING || phase === PHASE_SHOWING) evaluate()
 	}
 	ctx.on('agent/status', nudge)
 	ctx.on('agent/inbox/inserted', nudge)

@@ -1123,5 +1123,202 @@ await scenario('forced execute aborts spawn if a new job arrives during lookup',
   check('new job during lookup voids back to armed', (await readState(routes)).phase === 'armed')
 })
 
+await scenario('display mode shows live progress without a power action', { quietSeconds: 3, countdownSeconds: 5 }, async ({ routes }) => {
+  check('display adds no HTTP route', routes.size === 9, String(routes.size))
+  state.agents = [agent('a1', 'running'), agent('a2', 'running')]
+  state.jobs = [job('j1', 'running')]
+  const armed = await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  const initial = parse(armed)
+  check('display arm accepts', armed.statusCode === 200, armed.statusCode)
+  check('display enters showing immediately', initial?.phase === 'showing' && initial?.mode === 'display', initial?.phase)
+  check('display has no deadline', initial?.deadline === null && initial?.remainingSeconds === 0)
+  check('display reports the live load', initial?.busy?.total === 3 && initial?.busy?.available === true && initial?.busy?.jobsAvailable === true)
+  check('display starts a ledger', typeof initial?.display?.startedAt === 'number' && initial.display.finished === 0 && initial.display.completedAt === null)
+  await sleep(1000)
+  const busyTick = await readState(routes)
+  check('display stays showing while work runs', busyTick.phase === 'showing' && busyTick.display.completedAt === null)
+  check('display never spawns a power command', state.spawned.length === 0)
+  check('display holds the machine awake through the existing helper', state.awake.length === 1)
+
+  state.agents = [agent('a2', 'running')]
+  state.jobs = []
+  await sleep(1000)
+  const partial = await readState(routes)
+  check('finished episodes are counted', partial.display.finished === 2, String(partial.display.finished))
+  check('a finish moves the last-change time', partial.display.lastChangeAt > initial.display.lastChangeAt,
+    JSON.stringify({ before: initial.display.lastChangeAt, after: partial.display.lastChangeAt }))
+
+  state.agents = []
+  const betweenTicks = await readState(routes)
+  check('a stale ledger never reports a finished quiet window',
+    betweenTicks.busy.total === 0 && betweenTicks.display.completedAt === null && betweenTicks.display.quietRemainingSeconds === 3,
+    JSON.stringify({ total: betweenTicks.busy.total, completedAt: betweenTicks.display.completedAt, quiet: betweenTicks.display.quietRemainingSeconds }))
+  await sleep(1000)
+  const idleStart = await readState(routes)
+  check('idle starts the quiet confirmation',
+    idleStart.busy.total === 0 && idleStart.display.completedAt === null && idleStart.display.quietRemainingSeconds > 0,
+    JSON.stringify({ total: idleStart.busy.total, completedAt: idleStart.display.completedAt, quiet: idleStart.display.quietRemainingSeconds }))
+  await sleep(4000)
+  const confirmed = await readState(routes)
+  check('a full quiet window confirms idle', confirmed.display.completedAt !== null && confirmed.display.quietRemainingSeconds === 0)
+  check('the confirmation keeps the finished count', confirmed.display.finished >= 3, String(confirmed.display.finished))
+  check('display still never spawned a command', state.spawned.length === 0)
+
+  await sleep(6000)
+  const pastWindow = await readState(routes)
+  check('a display session never starts a countdown',
+    pastWindow.phase === 'showing' && pastWindow.deadline === null && pastWindow.display.completedAt !== null,
+    JSON.stringify({ phase: pastWindow.phase, deadline: pastWindow.deadline }))
+  check('no power command runs after the old countdown window', state.spawned.length === 0)
+
+  state.agents = [agent('a3', 'running')]
+  await sleep(1000)
+  const resumed = await readState(routes)
+  check('new work clears the idle confirmation', resumed.display.completedAt === null && resumed.busy.total === 1)
+  check('new work keeps the finished history', resumed.display.finished >= 3, String(resumed.display.finished))
+
+  const cancelled = parse(await call(routes, '/goodnight/cancel', { method: 'POST', body: '{}' }))
+  check('cancel ends the display session', cancelled?.phase === 'idle' && cancelled?.display === null)
+  check('display never recorded a power execution', cancelled?.lastExecution === null)
+  check('no power command ever ran', state.spawned.length === 0)
+  check('cancel releases the machine', state.awakeStopped === 1, String(state.awakeStopped))
+})
+
+await scenario('display freezes job episodes when the jobs service disappears', { quietSeconds: 3 }, async ({ routes, services }) => {
+  state.jobs = [job('j1', 'running')]
+  await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  const before = await readState(routes)
+  check('a running job is live work', before.busy.total === 1 && before.busy.jobsAvailable === true && before.display.finished === 0)
+  services.jobs = undefined
+  await sleep(1000)
+  const lost = await readState(routes)
+  check('a vanished jobs service is disclosed', lost.busy.jobsAvailable === false)
+  check('an unobservable job is not counted as finished', lost.display.finished === 0, String(lost.display.finished))
+  services.jobs = { list: (caller) => state.jobs.filter((entry) => entry.owner === undefined || entry.owner === caller), events: { subscribe: () => () => {} } }
+  await sleep(1000)
+  const returned = await readState(routes)
+  check('the job is still live when its service returns',
+    returned.busy.jobsAvailable === true && returned.busy.total === 1 && returned.display.finished === 0,
+    JSON.stringify({ total: returned.busy.total, finished: returned.display.finished }))
+})
+
+await scenario('display respects a disabled stay-awake switch', { quietSeconds: 3, stayAwake: false }, async ({ routes }) => {
+  await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  check('display stays in showing without a wake lock', (await readState(routes)).phase === 'showing')
+  check('no wake helper is started when the switch is off', state.awake.length === 0, String(state.awake.length))
+})
+
+await scenario('display arm supersedes a pending power lookup', { quietSeconds: 3, countdownSeconds: 5 }, async ({ routes, ctx }) => {
+  await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"shutdown"}' })
+  await sleep(4000)
+  const lookup = deferred()
+  ctx.subprocess.resolveExecutable = (command) => command === 'shutdown' ? lookup.promise : Promise.resolve(`C:\\fake\\${command}.exe`)
+  await sleep(5000)
+  const armed = await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  check('display arm wins while the power command lookup is pending',
+    armed.statusCode === 200 && parse(armed)?.phase === 'showing', armed.statusCode)
+  lookup.resolve('C:\\fake\\shutdown.exe')
+  await flush()
+  const stateAfter = await readState(routes)
+  check('a resolved stale lookup cannot power off a display session',
+    stateAfter.phase === 'showing' && stateAfter.lastExecution === null && state.spawned.length === 0,
+    JSON.stringify({ phase: stateAfter.phase, spawned: state.spawned.length }))
+})
+
+await scenario('display mode refuses countdown-only actions', { quietSeconds: 3, countdownSeconds: 5 }, async ({ routes }) => {
+  await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  const mode = await call(routes, '/goodnight/mode', { method: 'POST', body: '{"mode":"shutdown"}' })
+  check('a mode change cannot rewrite a live display session', mode.statusCode === 409 && parse(mode)?.code === 'reservation-changed')
+  const force = await call(routes, '/goodnight/force', { method: 'POST', body: '{}' })
+  check('force cannot start a countdown from a display session', force.statusCode === 409 && parse(force)?.code === 'not-waiting')
+  const background = await call(routes, '/goodnight/background', { method: 'POST', body: '{"backgroundStyle":"glass"}' })
+  check('appearance stays editable while the board runs', background.statusCode === 200 && parse(background)?.backgroundStyle === 'glass')
+  const first = await readState(routes)
+  await sleep(1000)
+  const rearmed = parse(await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' }))
+  check('re-arming replaces the display session',
+    rearmed?.phase === 'showing' && rearmed.display.startedAt > first.display.startedAt && rearmed.display.finished === 0,
+    JSON.stringify({ first: first.display.startedAt, next: rearmed?.display?.startedAt }))
+})
+
+await scenario('display freezes the ledger when the registry disappears', { quietSeconds: 3 }, async ({ routes, services }) => {
+  state.agents = [agent('a1', 'running')]
+  await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  await sleep(1000)
+  const before = await readState(routes)
+  services.agents = undefined
+  await sleep(1000)
+  const lost = await readState(routes)
+  check('a missing registry marks activity unknown', lost.busy.available === false)
+  check('a missing registry freezes the ledger',
+    lost.display.updatedAt === before.display.updatedAt && lost.display.finished === before.display.finished)
+  services.agents = { list: () => state.agents }
+  state.agents = []
+  await sleep(1000)
+  const recovered = await readState(routes)
+  check('recovery restarts the quiet window instead of reusing the outage',
+    recovered.busy.available === true && recovered.display.completedAt === null && recovered.display.quietRemainingSeconds > 0,
+    JSON.stringify({ completedAt: recovered.display.completedAt, quiet: recovered.display.quietRemainingSeconds }))
+  await sleep(4000)
+  check('idle is confirmed after a full fresh quiet window', (await readState(routes)).display.completedAt !== null)
+})
+
+await scenario('display never resolves the power command', { quietSeconds: 3 }, async ({ routes, ctx }) => {
+  const resolved = []
+  ctx.subprocess.resolveExecutable = async (command) => {
+    resolved.push(command)
+    if (command === 'shutdown') throw new Error('shutdown is missing')
+    return `C:\\fake\\${command}.exe`
+  }
+  const armed = await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  check('display arm succeeds even when the power command cannot be resolved',
+    armed.statusCode === 200 && parse(armed)?.phase === 'showing', armed.statusCode)
+  check('display never asks for the power command', !resolved.includes('shutdown'), resolved.join(','))
+  check('display still asks for the keep-awake helper', resolved.includes('powershell'), resolved.join(','))
+  await sleep(1000)
+  check('display never spawns a command', state.spawned.length === 0)
+})
+
+await scenario('display counts anonymous inbox work without inventing ids', { quietSeconds: 3 }, async ({ routes }) => {
+  state.agents = [{ id: 'a1', status: 'idle', inbox: { nextTurn: [{}], nextStep: [] } }]
+  await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  const active = await readState(routes)
+  check('an anonymous inbox item is live work', active.busy.total === 1 && active.display.finished === 0)
+  state.agents = [{ id: 'a1', status: 'idle', inbox: { nextTurn: [], nextStep: [] } }]
+  await sleep(1000)
+  const cleared = await readState(routes)
+  check('an anonymous item that disappears is counted as finished', cleared.busy.total === 0 && cleared.display.finished === 1)
+})
+
+await scenarioOnPlatform('display is refused on a non-Windows Host', 'linux', { quietSeconds: 3 }, async ({ routes }) => {
+  const res = await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  check('display arm is refused off Windows', res.statusCode === 409 && parse(res)?.code === 'unsupported-platform')
+  check('a refused display stays idle', (await readState(routes)).phase === 'idle' && state.spawned.length === 0)
+})
+
+await scenario('display requires the agent registry', { quietSeconds: 3 }, async ({ routes, services }) => {
+  services.agents = undefined
+  const res = await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  check('display arm is refused without a registry', res.statusCode === 409 && parse(res)?.code === 'agents-unavailable')
+})
+
+await scenario('display discloses a missing jobs service', { quietSeconds: 3 }, async ({ routes, services }) => {
+  services.jobs = undefined
+  await call(routes, '/goodnight/arm', { method: 'POST', body: '{"mode":"display"}' })
+  const snapshot = await readState(routes)
+  check('display reports jobs as unmonitored', snapshot.busy.jobsAvailable === false, String(snapshot.busy.jobsAvailable))
+  check('display still shows the board when jobs are optional', snapshot.phase === 'showing')
+})
+
+await scenario('display can be the configured default', { defaultMode: 'display', quietSeconds: 3 }, async ({ routes }) => {
+  const initial = await readState(routes)
+  check('the configured default mode is display', initial.mode === 'display' && initial.phase === 'idle')
+  const mode = await call(routes, '/goodnight/mode', { method: 'POST', body: '{"mode":"display"}' })
+  check('the mode route accepts display', mode.statusCode === 200 && parse(mode)?.mode === 'display')
+  const armed = await call(routes, '/goodnight/arm', { method: 'POST', body: '{}' })
+  check('an empty arm body keeps the display mode',
+    armed.statusCode === 200 && parse(armed)?.phase === 'showing' && parse(armed)?.mode === 'display')
+})
+
 console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'}`)
 process.exit(failures === 0 ? 0 : 1)
