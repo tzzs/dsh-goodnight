@@ -123,7 +123,8 @@ const baseData = {
   deadline: null,
   fullscreenOnWait: false,
   stayAwake: true,
-  busy: { available: true, agentsRunning: 0, inboxPending: 0, jobsRunning: 0, total: 0 },
+  busy: { available: true, jobsAvailable: true, agentsRunning: 0, inboxPending: 0, jobsRunning: 0, total: 0 },
+  display: null,
   error: null,
   lastExecution: null,
 }
@@ -136,7 +137,7 @@ const store = (data, extra = {}) => ({
   note: null,
   noteCode: null,
   notePhase: null,
-  waitPresentation: { kind: 'auto' },
+  presentation: { kind: 'auto' },
   ...extra,
 })
 
@@ -149,7 +150,7 @@ const pageActions = {
   setFullscreenOnWait: async () => true,
   setStayAwake: async () => true,
   force: async () => true,
-  enterWait: () => true,
+  enterPresentation: () => true,
   openPreview: () => {},
   refresh: async () => true,
 }
@@ -163,7 +164,15 @@ const surfaces = {
   })),
   pageArmedDismissed: () => renderNode(React.createElement(byKey('goodnight').component, {
     usePower: (selector) => {
-      const value = store({ phase: 'armed', fullscreenOnWait: true }, { waitPresentation: { kind: 'dismissed' } })
+      const value = store({ phase: 'armed', fullscreenOnWait: true }, { presentation: { kind: 'dismissed' } })
+      return typeof selector === 'function' ? selector(value) : value
+    },
+    t: (key) => dictionaries.zh[key] ?? key,
+    ...pageActions,
+  })),
+  pageDisplay: () => renderNode(React.createElement(byKey('goodnight').component, {
+    usePower: (selector) => {
+      const value = store({ mode: 'display' })
       return typeof selector === 'function' ? selector(value) : value
     },
     t: (key) => dictionaries.zh[key] ?? key,
@@ -185,6 +194,33 @@ const surfaces = {
     t: (key) => dictionaries.zh[key] ?? key,
     cancel: async () => true,
     force: async () => true,
+    dismiss: () => {},
+  })),
+  boardRunning: () => renderNode(React.createElement(byId('dsh-goodnight.board').component, {
+    usePower: (selector) => {
+      const value = store({
+        phase: 'showing',
+        mode: 'display',
+        busy: { available: true, jobsAvailable: true, agentsRunning: 2, inboxPending: 1, jobsRunning: 0, total: 3 },
+        display: { startedAt: Date.now() - 60_000, updatedAt: Date.now(), finished: 9, completedAt: null, lastChangeAt: Date.now() - 5000, quietRemainingSeconds: 0 },
+      })
+      return typeof selector === 'function' ? selector(value) : value
+    },
+    t: (key) => dictionaries.zh[key] ?? key,
+    cancel: async () => true,
+    dismiss: () => {},
+  })),
+  boardDone: () => renderNode(React.createElement(byId('dsh-goodnight.board').component, {
+    usePower: (selector) => {
+      const value = store({
+        phase: 'showing',
+        mode: 'display',
+        display: { startedAt: Date.now() - 3_600_000, updatedAt: Date.now(), finished: 12, completedAt: Date.now() - 60_000, lastChangeAt: Date.now(), quietRemainingSeconds: 0 },
+      })
+      return typeof selector === 'function' ? selector(value) : value
+    },
+    t: (key) => dictionaries.zh[key] ?? key,
+    cancel: async () => true,
     dismiss: () => {},
   })),
 }
@@ -261,6 +297,18 @@ const dismissedTexts = textsOf(surfaces.pageArmedDismissed())
 check('pageArmedDismissed renders 返回全屏等待 and hero cue',
   dismissedTexts.includes('返回全屏等待') && dismissedTexts.includes('全屏等待已收起，预约仍在运行。'),
   dismissedTexts.join('|'))
+const displayTexts = textsOf(surfaces.pageDisplay())
+check('pageDisplay renders 晚安 · 展示进度 and the display note',
+  displayTexts.includes('晚安 · 展示进度') && displayTexts.includes('展示模式不会执行电源命令。Esc 收起看板，取消才结束展示。'),
+  displayTexts.join('|'))
+const runningBoardTexts = textsOf(surfaces.boardRunning())
+check('boardRunning renders the live state and progress',
+  runningBoardTexts.includes('任务仍在运行') && runningBoardTexts.includes('已完成 9 / 12') && runningBoardTexts.includes('仅展示，不会关机或休眠。'),
+  runningBoardTexts.join('|'))
+const doneBoardTexts = textsOf(surfaces.boardDone())
+check('boardDone renders the confirmed idle state',
+  doneBoardTexts.includes('当前没有运行中的任务') && doneBoardTexts.some((text) => text.startsWith('确认空闲于 ')),
+  doneBoardTexts.join('|'))
 
 function kevs(a, b) {
   return [...a.filter((key) => !b.includes(key)), ...b.filter((key) => !a.includes(key))].join(',')

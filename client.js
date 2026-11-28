@@ -26,15 +26,19 @@ const ROUTE_FORCE = 'goodnight/force';
       'page.retry': '重试',
       'page.armShutdown': '晚安 · 关机',
       'page.armHibernate': '晚安 · 休眠',
+      'page.armDisplay': '晚安 · 展示进度',
       'page.returnWait': '返回全屏等待',
       'page.openWait': '全屏等待',
+      'page.returnBoard': '返回进度看板',
       'page.cancel': '取消预约',
       'foot.plan': '预约后：空闲 %s 秒 → 倒计时 %s 秒 → %s',
+      'foot.planDisplay': '进度看板 → 保持到取消',
       'page.saving': '正在提交…',
       'page.loading': '正在读取状态…',
       'status.idle': '未预约',
       'status.waiting': '等待中',
       'status.counting': '倒计时中',
+      'status.showing': '进度看板',
       'status.executing': '正在执行电源操作',
       'status.failed': '执行失败',
       'status.offline': '连不上插件 Host',
@@ -48,6 +52,7 @@ const ROUTE_FORCE = 'goodnight/force';
       'body.waiting': '任务全部停下后开始倒计时。',
       'body.quiet': '任务已经停下，正在确认这段空闲。',
       'body.counting': '倒计时期间出现新任务会自动作废。',
+      'body.showing': '屏幕正在显示实时任务进度，不会关机或休眠。',
       'body.executing': '电源操作已经发出，无法取消。',
       'body.failed': '电源操作没有成功，可以重新预约。',
       'body.offline': '状态读取失败，预约可能仍在执行；确认连接后再操作。',
@@ -55,10 +60,12 @@ const ROUTE_FORCE = 'goodnight/force';
       'body.unsupported': '只有 Windows 提供休眠和关机命令。',
       'section.mode': '电源操作',
       'section.modeHint': '倒计时归零后执行选中的操作。',
+      'section.modeHintDisplay': '展示模式不会执行任何电源操作。',
       'section.flow': '执行流程',
       'section.flowHint': '三步依次发生；倒计时期间出现新任务会自动作废。',
-      'section.background': '倒计时背景',
-      'section.backgroundHint': '只影响倒计时窗口的外观。',
+      'section.flowHintDisplay': '两步；看板保持到取消，不会执行任何电源操作。',
+      'section.background': '覆盖层背景',
+      'section.backgroundHint': '倒计时、等待屏和进度看板共用这套外观。',
       'section.fullscreen': '整屏展示',
       'section.fullscreenHint': '预约后要不要直接占满整块屏幕。',
       'fullscreen.onWait': '等待时也整屏',
@@ -85,25 +92,59 @@ const ROUTE_FORCE = 'goodnight/force';
       'wait.inbox': '排队消息',
       'wait.jobs': '后台任务',
       'wait.escHint': 'Esc 收起全屏界面，预约仍然有效。',
+      'board.title': '进度看板',
+      'board.live': '实时状态',
+      'board.since': '开始于 %s',
+      'board.sinceLabel': '开始于',
+      'board.elapsed': '已展示 %s',
+      'board.elapsedLabel': '已展示',
+      'board.updated': '更新于 %s',
+      'board.updatedLabel': '更新于',
+      'board.lastChange': '最近变化 %s',
+      'board.lastChangeLabel': '最近变化',
+      'board.running': '任务仍在运行',
+      'board.confirming': '正在确认空闲',
+      'board.allDone': '当前没有运行中的任务',
+      'board.allDoneAt': '确认空闲于 %s',
+      'board.watching': '正在等待任务',
+      'board.unknown': '任务状态未知',
+      'board.tasks': '项任务',
+      'board.progress': '已完成 %s / %s',
+      'board.progressLabel': '任务完成进度',
+      'board.cancel': '结束展示',
+      'board.cancelling': '正在结束…',
+      'board.escHint': 'Esc 收起看板，展示仍在继续。',
+      'board.noAction': '仅展示，不会关机或休眠。',
+      'board.finishedHint': '已完成只表示 Host 不再看到该任务活跃，不代表任务一定成功。',
+      'board.jobsUnavailable': '未挂载后台任务服务，因此不监测后台任务。',
+      'board.registry': '任务注册表不可用，当前状态未知。',
       'section.notes': '说明',
       'mode.hibernate': '休眠',
       'mode.hibernateDesc': '内存快照落盘，等于断电；下次开机原样恢复窗口和未保存的内容。',
       'mode.shutdown': '关机',
       'mode.shutdownDesc': '倒计时结束后关闭 Windows，DSH 对话记录仍然保留。',
+      'mode.display': '展示进度',
+      'mode.displayDesc': '让屏幕持续显示任务进度和状态，完成后保留空闲记录；不会关机或休眠。',
       'flow.idle': '持续空闲 %s 秒',
       'flow.idleDesc': '智能体、排队消息和后台任务都停下之后，再连续空闲这么久。',
       'flow.countdown': '可取消倒计时 %s 秒',
       'flow.countdownDesc': '占满整块屏幕的倒计时，按 Esc 或点取消都能停下。',
       'flow.act': '执行电源操作',
       'flow.actDesc': '倒计时归零后执行休眠或关机，开始执行后无法再取消。',
+      'flow.displayTake': '接管屏幕',
+      'flow.displayTakeDesc': '预约后立即打开实时进度看板，并尝试进入全屏。',
+      'flow.displayWait': '保持到取消',
+      'flow.displayWaitDesc': '连续空闲确认完成后保留记录，新任务会继续更新看板。',
       'metric.agents': '运行中的智能体',
       'metric.inbox': '排队消息',
       'metric.jobs': '后台任务',
       'metric.group': '还在运行的任务',
       'hero.progress': '剩余时间',
       'hero.waitDismissed': '全屏等待已收起，预约仍在运行。',
+      'hero.boardDismissed': '进度看板已收起，展示仍在继续。',
       'note.scope': '关闭页面不会取消预约；只监测当前 Host，不监测其他应用或其他 Host。',
       'note.autoVoid': '倒计时期间任何新任务都会让本次预约自动作废。',
+      'note.display': '展示模式不会执行电源命令。Esc 收起看板，取消才结束展示。',
       'note.platform': '只有 Windows 提供休眠和关机命令。',
       'note.hostRestart': 'Host 重启会取消预约：重启说明有人回到了机器前。',
       'note.shutdown': '会强制关闭应用，未保存的内容可能丢失。请先保存其他应用的工作。',
@@ -171,15 +212,19 @@ const ROUTE_FORCE = 'goodnight/force';
       'page.retry': 'Retry',
       'page.armShutdown': 'Goodnight · shut down',
       'page.armHibernate': 'Goodnight · hibernate',
+      'page.armDisplay': 'Goodnight · show progress',
       'page.returnWait': 'Return to wait screen',
       'page.openWait': 'Open wait screen',
+      'page.returnBoard': 'Return to board',
       'page.cancel': 'Cancel schedule',
       'foot.plan': 'When scheduled: %s s idle → %s s countdown → %s',
+      'foot.planDisplay': 'status board → stays until cancelled',
       'page.saving': 'Submitting…',
       'page.loading': 'Loading status…',
       'status.idle': 'Not scheduled',
       'status.waiting': 'Waiting',
       'status.counting': 'Counting down',
+      'status.showing': 'Status board',
       'status.executing': 'Executing power action',
       'status.failed': 'Failed',
       'status.offline': 'Cannot reach the plugin Host',
@@ -193,6 +238,7 @@ const ROUTE_FORCE = 'goodnight/force';
       'body.waiting': 'The countdown starts once every task has stopped.',
       'body.quiet': 'Every task stopped; this idle window is being confirmed.',
       'body.counting': 'Any new task voids this countdown automatically.',
+      'body.showing': 'The screen shows live task progress. No power action runs.',
       'body.executing': 'The power command has been sent and can no longer be cancelled.',
       'body.failed': 'The power action did not succeed; you can schedule it again.',
       'body.offline': 'Status could not be read. The reservation may still run; check the connection before acting.',
@@ -200,10 +246,12 @@ const ROUTE_FORCE = 'goodnight/force';
       'body.unsupported': 'Only Windows provides the hibernate and shutdown commands.',
       'section.mode': 'Power action',
       'section.modeHint': 'What runs when the countdown reaches zero.',
+      'section.modeHintDisplay': 'Display mode never runs a power action.',
       'section.flow': 'How it runs',
       'section.flowHint': 'Three steps in order; a new task during the countdown voids the whole reservation.',
-      'section.background': 'Countdown background',
-      'section.backgroundHint': 'Only changes how the countdown window looks.',
+      'section.flowHintDisplay': 'Two steps; the board stays until cancelled and never runs a power action.',
+      'section.background': 'Overlay background',
+      'section.backgroundHint': 'Shared by the countdown, the waiting screen, and the status board.',
       'section.fullscreen': 'Whole screen',
       'section.fullscreenHint': 'Whether a reservation should take the entire display.',
       'fullscreen.onWait': 'Full screen while waiting',
@@ -230,25 +278,59 @@ const ROUTE_FORCE = 'goodnight/force';
       'wait.inbox': 'Queued',
       'wait.jobs': 'Jobs',
       'wait.escHint': 'Esc closes the fullscreen view; the reservation stays.',
+      'board.title': 'Status board',
+      'board.live': 'Live status',
+      'board.since': 'Since %s',
+      'board.sinceLabel': 'Since',
+      'board.elapsed': 'Elapsed %s',
+      'board.elapsedLabel': 'Elapsed',
+      'board.updated': 'Updated %s',
+      'board.updatedLabel': 'Updated',
+      'board.lastChange': 'Last change %s',
+      'board.lastChangeLabel': 'Last change',
+      'board.running': 'Work is still running',
+      'board.confirming': 'Confirming idle',
+      'board.allDone': 'No active tasks',
+      'board.allDoneAt': 'Idle confirmed at %s',
+      'board.watching': 'Watching for tasks',
+      'board.unknown': 'Task status is unknown',
+      'board.tasks': 'tasks',
+      'board.progress': '%s of %s finished',
+      'board.progressLabel': 'Task completion',
+      'board.cancel': 'End board',
+      'board.cancelling': 'Ending…',
+      'board.escHint': 'Esc hides the board. The session stays active.',
+      'board.noAction': 'Display only. No power action runs.',
+      'board.finishedHint': 'Finished means the Host no longer sees the item as active. It does not prove success.',
+      'board.jobsUnavailable': 'The background jobs service is not mounted, so jobs are not monitored.',
+      'board.registry': 'The task registry is unavailable, so the current status is unknown.',
       'section.notes': 'Notes',
       'mode.hibernate': 'Hibernate',
       'mode.hibernateDesc': 'Writes a memory snapshot to disk, so the next boot restores every open window and unsaved edit.',
       'mode.shutdown': 'Shut down',
       'mode.shutdownDesc': 'Shuts down Windows after the countdown. DSH conversations remain saved.',
+      'mode.display': 'Show progress',
+      'mode.displayDesc': 'Keeps live task progress and the final idle record on screen. No power action runs.',
       'flow.idle': '%s s of continuous idle',
       'flow.idleDesc': 'Agents, queued messages and background jobs must all stop, then stay stopped for this long.',
       'flow.countdown': '%s s cancellable countdown',
       'flow.countdownDesc': 'A countdown that fills the whole screen; Esc or Cancel stops it.',
       'flow.act': 'Run the power action',
       'flow.actDesc': 'At zero it hibernates or shuts down. Once it starts it cannot be cancelled.',
+      'flow.displayTake': 'Take the screen',
+      'flow.displayTakeDesc': 'Open the live status board as soon as the reservation starts and request full screen.',
+      'flow.displayWait': 'Watch until cancelled',
+      'flow.displayWaitDesc': 'Keep the idle record after quiet confirmation. New work updates the board.',
       'metric.agents': 'Running agents',
       'metric.inbox': 'Queued messages',
       'metric.jobs': 'Background jobs',
       'metric.group': 'Tasks still running',
       'hero.progress': 'Time remaining',
       'hero.waitDismissed': 'Fullscreen wait hidden; reservation is still active.',
+      'hero.boardDismissed': 'Board hidden; the display session is still active.',
       'note.scope': 'Closing this page does not cancel. Only this Host is monitored; other apps and Hosts are not.',
       'note.autoVoid': 'Any new task during the countdown voids this reservation.',
+      'note.display': 'Display mode never runs a power command. Esc hides the board. Cancel ends the session.',
       'note.platform': 'Only Windows provides the hibernate and shutdown commands.',
       'note.hostRestart': 'A Host restart cancels the reservation: a restart means somebody is back at the machine.',
       'note.shutdown': 'Forces apps to close. Unsaved work may be lost; save your work in other apps first.',
@@ -314,8 +396,8 @@ const ROUTE_FORCE = 'goodnight/force';
 :where(.ipa-page,.ipa-scrim){--ipa-ease:cubic-bezier(.2,.7,.2,1);--ipa-settle:cubic-bezier(.22,1.35,.36,1);--ipa-fast:140ms;--ipa-move:300ms}
 /* ---- rail entry --------------------------------------------------------- */
 /* The rail renders one glyph per panel and the host owns its tooltip, so the
-   reservation state has to live inside the artwork: a dot while a power action
-   is pending, blinking once the countdown is running. */
+   reservation state has to live inside the artwork: a dot while a reservation
+   is live, blinking once the countdown is running. */
 .ipa-railGlyph{display:block}
 .ipa-railDot{fill:currentColor}
 .ipa-railGlyph[data-phase=counting] .ipa-railDot{fill:var(--dsw-alias-state-error-primary);animation:ipa-blink 1.6s ease-in-out infinite}
@@ -429,7 +511,7 @@ box-sizing:border-box;container:ipa-page / inline-size;display:flex;flex-directi
 .ipa-sectionActions{margin-left:auto;display:flex;align-items:center;gap:8px}
 .ipa-button[data-size=sm]{min-height:30px;padding:4px 10px;font-size:.75rem;font-weight:500}
 /* ---- mode cards --------------------------------------------------------- */
-.ipa-modeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ipa-modeGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 /* A ring rather than a thicker border: emphasis without moving the cards. */
 .ipa-modeCard{position:relative;display:flex;flex-direction:column;gap:10px;min-width:0;padding:16px;border-radius:var(--ipa-radius);border:1px solid var(--ipa-border);background:var(--ipa-card);color:inherit;font:inherit;font-size:.8125rem;text-align:left;cursor:pointer;transition:border-color var(--ipa-fast) var(--ipa-ease),background-color var(--ipa-fast) var(--ipa-ease),box-shadow var(--ipa-fast) var(--ipa-ease),transform var(--ipa-fast) var(--ipa-ease)}
 @media (hover:hover){.ipa-modeCard:hover:not(:has(> :disabled)):not(:has(> :checked)){border-color:var(--ipa-border-strong);background:var(--ipa-hover)}}
@@ -671,6 +753,43 @@ background-color:rgba(9,11,16,.42);
 .ipa-waitStat[data-part=agents]{--ipa-DOT:var(--dsw-alias-brand-primary)}
 .ipa-waitStat[data-part=inbox]{--ipa-DOT:color-mix(in srgb,var(--dsw-alias-brand-primary) 68%,transparent)}
 .ipa-waitStat[data-part=jobs]{--ipa-DOT:color-mix(in srgb,var(--dsw-alias-brand-primary) 44%,transparent)}
+/* The status board is a quiet overnight display, not a warning. It keeps the
+   takeover surface and type scale, but replaces the countdown dial with live
+   counts and one honest progress track. Nothing loops, so a static screen does
+   not keep animating while the user is away. */
+.ipa-boardHero{display:flex;align-items:baseline;gap:clamp(8px,1.4vmin,20px);color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
+.ipa-boardNumber{font-size:clamp(96px,20vmin,280px);font-weight:600;line-height:.86;letter-spacing:-.05em}
+.ipa-boardUnit{font-size:clamp(16px,2.4vmin,32px);color:var(--dsw-alias-label-secondary)}
+.ipa-boardInfo{display:flex;flex-direction:column;align-items:flex-start;gap:clamp(12px,2vmin,28px);width:min(560px,86vw);min-width:min(320px,82vw)}
+.ipa-boardStateDot{width:9px;height:9px;border-radius:50%;corner-shape:round;background:var(--dsw-alias-brand-primary)}
+.ipa-scrimBoard[data-state=done] .ipa-boardStateDot{background:var(--dsw-alias-state-success-primary,var(--dsw-alias-brand-primary))}
+.ipa-scrimBoard[data-state=unknown] .ipa-boardStateDot{background:var(--dsw-alias-state-error-primary)}
+.ipa-boardHeadline{font-size:clamp(24px,3.6vmin,52px);font-weight:600;line-height:1.12;color:var(--dsw-alias-label-primary)}
+.ipa-boardProgress{width:100%;height:clamp(8px,1.2vmin,12px);border-radius:999px;corner-shape:round;background:var(--dsw-alias-border-l3);overflow:hidden}
+.ipa-boardFill{display:block;width:100%;height:100%;transform-origin:left center;background:var(--dsw-alias-brand-primary);transition:transform .26s ease}
+.ipa-scrimBoard[data-state=done] .ipa-boardFill{background:var(--dsw-alias-state-success-primary,var(--dsw-alias-brand-primary))}
+.ipa-boardProgressText{font-size:clamp(12px,1.5vmin,18px);line-height:1.5;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.ipa-boardMeta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,1.4vmin,18px);margin:0;width:100%}
+.ipa-boardMetaItem{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ipa-boardMetaLabel{font-size:clamp(10px,1.15vmin,13px);line-height:1.4;color:var(--dsw-alias-label-tertiary)}
+.ipa-boardMetaValue{margin:0;font-size:clamp(12px,1.45vmin,17px);line-height:1.45;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ipa-boardActions{display:flex;align-items:center;gap:clamp(10px,1.6vmin,20px);flex-wrap:wrap}
+.ipa-boardClose{display:inline-flex;align-items:center;justify-content:center;min-height:clamp(44px,5.4vmin,64px);padding:0 clamp(20px,3vmin,40px);border-radius:var(--dsw-radius-md);border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-size:clamp(14px,1.8vmin,21px);font-weight:600;cursor:pointer}
+@media (hover:hover){.ipa-boardClose:hover{background:var(--dsw-alias-interactive-bg-hover)}}
+.ipa-boardClose:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);outline-offset:3px}
+.ipa-boardClose[aria-disabled=true]{opacity:.6;cursor:wait}
+.ipa-boardUnknown{max-width:min(60ch,82vw);font-size:clamp(14px,1.8vmin,21px);line-height:1.6;color:var(--dsw-alias-label-secondary)}
+@media (prefers-reduced-motion:reduce){.ipa-boardFill{transition:none}}
+@media (max-width:720px){
+.ipa-boardInfo{width:100%;min-width:0;align-items:center;text-align:center}
+.ipa-boardMeta{text-align:left}
+.ipa-boardActions{justify-content:center}
+}
+@media (max-height:620px){
+.ipa-boardNumber{font-size:clamp(72px,15vmin,150px)}
+.ipa-boardInfo{gap:clamp(8px,1.3vmin,16px)}
+.ipa-boardMeta{gap:6px}
+}
 .ipa-stageText{display:flex;flex-direction:column;align-items:flex-start;gap:clamp(10px,1.7vmin,24px);min-width:min(300px,82vw);max-width:min(560px,86vw)}
 .ipa-mode{font-size:clamp(20px,3.1vmin,46px);font-weight:600;line-height:1.15;color:var(--dsw-alias-label-primary)}
 .ipa-metaLine{font-size:clamp(12px,1.5vmin,18px);line-height:1.6;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
@@ -760,7 +879,7 @@ background-color:rgba(9,11,16,.42);
    forced colours are declared explicitly: a real border on every control and a
    visible outline on the selected choice, whose tick is a stroke not a fill. */
 @media (forced-colors:active){
-.ipa-button,.ipa-iconButton,.ipa-modeCard,.ipa-hero,.ipa-metrics,.ipa-metric,.ipa-flowList,.ipa-flowStep,.ipa-bgOptions,.ipa-banner{border-color:CanvasText}
+.ipa-button,.ipa-iconButton,.ipa-modeCard,.ipa-hero,.ipa-metrics,.ipa-metric,.ipa-flowList,.ipa-flowStep,.ipa-bgOptions,.ipa-banner,.ipa-boardClose,.ipa-boardProgress{border-color:CanvasText}
 .ipa-button[data-variant=primary],.ipa-button[data-variant=danger]{forced-color-adjust:none;border:1px solid ButtonText;background:ButtonFace;color:ButtonText}
 .ipa-modeCard:has(> :checked),.ipa-preset:has(> :checked){outline:2px solid Highlight;outline-offset:-2px}
 .ipa-modeMark{forced-color-adjust:none;border-color:CanvasText}
@@ -849,43 +968,50 @@ background-color:rgba(9,11,16,.42);
       remainingSeconds: 0,
       quietRemainingSeconds: 0,
       deadline: null,
-      busy: { available: true, agentsRunning: 0, inboxPending: 0, jobsRunning: 0, total: 0 },
+      busy: { available: true, jobsAvailable: true, agentsRunning: 0, inboxPending: 0, jobsRunning: 0, total: 0 },
+      display: null,
       error: null,
       lastExecution: null,
     };
 
     /**
-     * Explicit presentation state for the armed waiting screen:
-     * - `auto`: follow Host's `fullscreenOnWait`
-     * - `pinned`: user explicitly opened/returned to the waiting screen
-     * - `dismissed`: user dismissed the waiting screen for this armed cycle
+     * One tab-local presentation state for both takeover screens. The Host owns
+     * the reservation; this only decides whether the current tab shows it.
+     * `auto` follows `fullscreenOnWait` for a power wait and always shows a board.
      */
-    function reduceWaitPresentation(current, event) {
+    function reducePresentation(current, event) {
       const state = current && typeof current === 'object' ? current : { kind: 'auto' };
       if (!event || typeof event !== 'object') return state;
+      const presentable = event.nextPhase === 'armed' || event.nextPhase === 'showing';
       if (event.type === 'host-sync') {
-        if (event.nextPhase !== 'armed') return { kind: 'auto' };
-        if (event.prevPhase !== 'armed' && event.nextPhase === 'armed') return { kind: 'auto' };
-        if (event.prevFullscreenOnWait !== event.nextFullscreenOnWait) return { kind: 'auto' };
+        if (!presentable || event.prevPhase !== event.nextPhase) return { kind: 'auto' };
+        if (event.nextPhase === 'armed' && event.prevFullscreenOnWait !== event.nextFullscreenOnWait) return { kind: 'auto' };
         return state;
       }
       if (event.type === 'enter') {
-        return event.phase === 'armed' ? { kind: 'pinned' } : { kind: 'auto' };
+        return event.phase === 'armed' || event.phase === 'showing' ? { kind: 'pinned' } : { kind: 'auto' };
       }
       if (event.type === 'dismiss') {
-        return event.phase === 'armed' ? { kind: 'dismissed' } : { kind: 'auto' };
+        return event.phase === 'armed' || event.phase === 'showing' ? { kind: 'dismissed' } : { kind: 'auto' };
       }
       return state;
     }
 
+    function presentationOf(snapshot) {
+      return snapshot.presentation ?? { kind: 'auto' };
+    }
+
     function isWaitScreenVisible(snapshot) {
       if (!snapshot || snapshot.data?.phase !== 'armed' || snapshot.preview === true) return false;
-      const presentation = snapshot.waitPresentation !== undefined
-        ? snapshot.waitPresentation
-        : { kind: snapshot.waitDismissed === true ? 'dismissed' : 'auto' };
+      const presentation = presentationOf(snapshot);
       if (presentation.kind === 'pinned') return true;
       if (presentation.kind === 'dismissed') return false;
       return snapshot.data.fullscreenOnWait === true;
+    }
+
+    function isBoardVisible(snapshot) {
+      if (!snapshot || snapshot.data?.phase !== 'showing' || snapshot.preview === true) return false;
+      return presentationOf(snapshot).kind !== 'dismissed';
     }
 
     // --------------------------------------------------------------- runtime
@@ -897,7 +1023,7 @@ background-color:rgba(9,11,16,.42);
      * @returns store handle and the actions every surface shares.
      */
     function createRuntime(ctx) {
-      const store = createStore({ data: EMPTY_STATE, ready: false, offline: false, busy: false, note: null, noteCode: null, notePhase: null, preview: false, waitPresentation: { kind: 'auto' } });
+      const store = createStore({ data: EMPTY_STATE, ready: false, offline: false, busy: false, note: null, noteCode: null, notePhase: null, preview: false, presentation: { kind: 'auto' } });
       const patch = (fields) => store.set((current) => ({ ...current, ...fields }));
       const commitHostData = (nextData, extra = {}) => {
         store.set((previous) => ({
@@ -906,7 +1032,7 @@ background-color:rgba(9,11,16,.42);
           data: nextData,
           ready: true,
           offline: false,
-          waitPresentation: reduceWaitPresentation(previous.waitPresentation, {
+          presentation: reducePresentation(previous.presentation, {
             type: 'host-sync',
             prevPhase: previous.data?.phase,
             nextPhase: nextData?.phase,
@@ -970,15 +1096,19 @@ background-color:rgba(9,11,16,.42);
         const snap = store.getSnapshot();
         // Request fullscreen synchronously inside the click gesture before awaiting
         // the Host round-trip; Chromium rejects fullscreen after an async gap.
-        const willShowWait = snap.data.fullscreenOnWait === true && !(snap.data.phase === 'armed' && snap.waitPresentation?.kind === 'dismissed');
-        const wantFullscreen = !snap.busy && willShowWait && snap.ready && !snap.offline && snap.data.supported !== false;
+        // A board is a deliberate takeover, so it always uses this gesture.
+        const wantsBoard = mode === 'display';
+        const wantsOverlay = wantsBoard || (snap.data.fullscreenOnWait === true && !(snap.data.phase === 'armed' && snap.presentation?.kind === 'dismissed'));
+        const wantFullscreen = !snap.busy && wantsOverlay && snap.ready && !snap.offline && snap.data.supported !== false;
         if (wantFullscreen) screenKeeper().request();
         const ok = await post(ROUTE_ARM, { mode });
+        if (ok && wantsBoard) patch({ presentation: { kind: 'auto' } });
         if (wantFullscreen) {
           const next = store.getSnapshot();
-          if (!ok || (next.data.phase !== 'counting' && !isWaitScreenVisible(next))) {
-            screenKeeper().exitNow();
-          }
+          const visible = next.data.phase === 'showing'
+            ? isBoardVisible(next)
+            : next.data.phase === 'counting' || isWaitScreenVisible(next);
+          if (!ok || !visible) screenKeeper().exitNow();
         }
         return ok;
       };
@@ -1006,23 +1136,24 @@ background-color:rgba(9,11,16,.42);
       // Skip a blocker the reader has decided is frozen. Manual by design: the
       // panel never decides on its own to abandon a running task.
       const force = () => post(ROUTE_FORCE, '{}');
-      const enterWait = () => {
-        if (store.getSnapshot().data.phase !== 'armed') return false;
+      const enterPresentation = () => {
+        const phase = store.getSnapshot().data.phase;
+        if (phase !== 'armed' && phase !== 'showing') return false;
         // Request fullscreen synchronously inside the click gesture before mounting.
         screenKeeper().request();
         store.set((previous) => ({
           ...previous,
-          waitPresentation: reduceWaitPresentation(previous.waitPresentation, {
+          presentation: reducePresentation(previous.presentation, {
             type: 'enter',
             phase: previous.data.phase,
           }),
         }));
         return true;
       };
-      const dismissWait = () => {
+      const dismissPresentation = () => {
         store.set((previous) => ({
           ...previous,
-          waitPresentation: reduceWaitPresentation(previous.waitPresentation, {
+          presentation: reducePresentation(previous.presentation, {
             type: 'dismiss',
             phase: previous.data.phase,
           }),
@@ -1040,10 +1171,10 @@ background-color:rgba(9,11,16,.42);
         setFullscreenOnWait,
         setStayAwake,
         force,
-        enterWait,
-        // Escape closes the waiting presentation without touching the
+        enterPresentation,
+        // Escape closes a waiting screen or board without touching the
         // reservation; the countdown itself is never dismissible.
-        dismissWait,
+        dismissPresentation,
         // Previewing the countdown is a client-only state: nothing is armed and
         // no route is touched.
         openPreview: () => patch({ preview: true }),
@@ -1052,6 +1183,12 @@ background-color:rgba(9,11,16,.42);
     }
 
     const BACKGROUND_STYLES = ['solid', 'glass', 'blur'];
+    const MODES = ['shutdown', 'hibernate', 'display'];
+
+    /** A stale Host mode must fall back to a real power-off, never to a display. */
+    function normalizeMode(value) {
+      return MODES.includes(value) ? value : 'shutdown';
+    }
 
     // Six dark surfaces that suit a warning overlay; the native colour input
     // covers everything else.
@@ -1098,11 +1235,21 @@ background-color:rgba(9,11,16,.42);
         : String(values[0] ?? '');
     }
 
-    /** Wall-clock time of the pending power action, in the reader's own timezone. */
+    /** Wall-clock time in the reader's own timezone. */
     function formatClock(epochMs) {
       const date = new Date(epochMs);
       const pad = (part) => String(part).padStart(2, '0');
       return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    }
+
+    /** Compact elapsed time for a display that may stay open for hours. */
+    function formatDuration(epochMs) {
+      const total = Number.isFinite(epochMs) ? Math.max(0, Math.floor(epochMs / 1000)) : 0;
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const seconds = total % 60;
+      const pad = (part) => String(part).padStart(2, '0');
+      return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
     }
 
     // ----------------------------------------------- multi-screen compatibility
@@ -1303,6 +1450,27 @@ background-color:rgba(9,11,16,.42);
       );
     }
 
+    /** Screen glyph for the display-only status board. */
+    function BoardGlyph({ size }) {
+      const edge = size ?? 16;
+      return h('svg', {
+        viewBox: '0 0 24 24',
+        width: edge,
+        height: edge,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.8,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+        focusable: 'false',
+        style: { display: 'block' },
+      },
+        h('rect', { x: 3, y: 4, width: 18, height: 13, rx: 2 }),
+        h('path', { d: 'M8 21h8M12 17v4M7 8h10M7 12h6' }),
+      );
+    }
+
     /** Play triangle for the countdown preview. */
     function PlayGlyph({ size }) {
       const edge = size ?? 14;
@@ -1387,8 +1555,8 @@ background-color:rgba(9,11,16,.42);
     /**
      * Left-rail entry, sitting directly under the shipped Plugins and
      * Automation-tasks entries. The rail has room for a glyph and a label only,
-     * so the reservation state is drawn into the artwork: a dot while a power
-     * action is pending, blinking once the countdown is running.
+     * so the reservation state is drawn into the artwork: a dot while a
+     * reservation is live, blinking once the countdown is running.
      */
     function PowerRailIcon(props) {
       // The host may hand the rail entry an injected selector hook, or render it
@@ -1408,7 +1576,7 @@ background-color:rgba(9,11,16,.42);
     /** The artwork itself: a power glyph plus the pending-reservation dot. */
     function PowerRailGlyph({ size, active, snapshot }) {
       const phase = snapshot === null || snapshot === undefined ? 'idle' : snapshot.data.phase;
-      const armed = phase === 'armed' || phase === 'counting';
+      const reserved = phase === 'armed' || phase === 'counting' || phase === 'showing';
       const edge = Number.isFinite(size) && size > 0 ? size : 18;
       return h('svg', {
         className: 'ipa-railGlyph',
@@ -1427,7 +1595,7 @@ background-color:rgba(9,11,16,.42);
       },
         h('path', { d: 'M12 3.4v7.4' }),
         h('path', { d: 'M6.9 6.6a7.3 7.3 0 1 0 10.2 0' }),
-        armed && h('circle', { className: 'ipa-railDot', cx: 18.6, cy: 5.4, r: 2.4, stroke: 'none' }),
+        reserved && h('circle', { className: 'ipa-railDot', cx: 18.6, cy: 5.4, r: 2.4, stroke: 'none' }),
       );
     }
 
@@ -1453,24 +1621,28 @@ background-color:rgba(9,11,16,.42);
      * how to stop it — and a full page is where the shipped Plugins and
      * Automation-tasks panels already live.
      */
-    function PowerPage({ usePower, arm, cancel, setMode, setBackground, setColor, setFullscreenOnWait, setStayAwake, force, enterWait, openPreview, refresh, t }) {
-      const { data, ready, offline, busy, note, noteCode, waitPresentation, waitDismissed } = usePower((current) => current);
+    function PowerPage({ usePower, arm, cancel, setMode, setBackground, setColor, setFullscreenOnWait, setStayAwake, force, enterPresentation, openPreview, refresh, t }) {
+      const { data, ready, offline, busy, note, noteCode, presentation } = usePower((current) => current);
       const counting = data.phase === 'counting';
       const waiting = data.phase === 'armed';
+      const showing = data.phase === 'showing';
       const armed = waiting || counting;
+      const reserved = armed || showing;
       const locked = data.phase === 'executing';
       const registryDown = data.busy?.available === false;
       const supported = data.supported !== false;
-      const presentationKind = waitPresentation?.kind ?? (waitDismissed === true ? 'dismissed' : 'auto');
+      const presentationKind = presentation?.kind ?? 'auto';
       const waitHidden = waiting && presentationKind === 'dismissed';
+      const boardHidden = showing && presentationKind === 'dismissed';
       const [now, setNow] = useState(() => Date.now());
 
-      // Only the countdown needs a ticking clock; an idle page must not re-render.
+      // The countdown and an open board both show changing numbers; an idle page
+      // must not re-render.
       useEffect(() => {
-        if (!counting) return undefined;
+        if (!counting && !showing) return undefined;
         const timer = setInterval(() => setNow(Date.now()), 250);
         return () => clearInterval(timer);
-      }, [counting]);
+      }, [counting, showing]);
 
       const deadline = data.deadline ?? null;
       const remaining = counting
@@ -1480,11 +1652,12 @@ background-color:rgba(9,11,16,.42);
       const quietTotal = data.quietSeconds > 0 ? data.quietSeconds : quietLeft;
       const quietRunning = (data.quietRemainingSeconds ?? 0) > 0;
       const quietDisplay = quietRunning ? Math.min(quietTotal, data.quietRemainingSeconds) : quietTotal;
-      const mode = data.mode === 'shutdown' ? 'shutdown' : 'hibernate';
-      const modeName = mode === 'shutdown' ? t('mode.shutdown') : t('mode.hibernate');
+      const mode = normalizeMode(data.mode);
+      const modeName = t(`mode.${mode}`);
       const background = normalizeBackground(data.backgroundStyle);
       const customColor = normalizeColor(data.countdownColor);
       const total = data.busy?.total ?? 0;
+      const display = data.display ?? null;
 
       // The hero answers one question — what is going to happen, and how soon —
       // so every branch fills the same four slots instead of inventing its own.
@@ -1529,6 +1702,9 @@ background-color:rgba(9,11,16,.42);
           dialValue = quietDisplay;
           dialTotal = quietTotal;
         }
+      } else if (showing) {
+        phaseText = total > 0 ? `${t('status.showing')} · ${total}${t('status.tasksSuffix')}` : t('status.showing');
+        bodyText = t('body.showing');
       } else if (locked) {
         phaseText = t('status.executing');
         bodyText = t('body.executing');
@@ -1549,6 +1725,7 @@ background-color:rgba(9,11,16,.42);
       else if (data.phase === 'failed') announcement = t('status.failed');
       else if (counting) announcement = t('status.counting');
       else if (armed) announcement = t('status.waiting');
+      else if (showing) announcement = t('status.showing');
       else if (locked) announcement = t('status.executing');
       else announcement = t('status.idle');
 
@@ -1558,18 +1735,27 @@ background-color:rgba(9,11,16,.42);
       const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
       const fraction = dialValue === null || dialTotal <= 0 ? 0 : Math.min(1, Math.max(0, dialValue / dialTotal));
 
-      const metaItems = [fmt(t('countdown.window'), String(data.countdownSeconds))];
-      if (scheduledAt !== null) metaItems.unshift(fmt(t('status.scheduledAt'), scheduledAt));
+      const metaItems = showing
+        ? [
+          ...(display?.startedAt ? [fmt(t('board.since'), formatClock(display.startedAt))] : []),
+          ...(display?.startedAt ? [fmt(t('board.elapsed'), formatDuration(Math.max(0, now - display.startedAt)))] : []),
+        ]
+        : mode === 'display'
+          ? []
+          : [fmt(t('countdown.window'), String(data.countdownSeconds))];
+      if (!showing && scheduledAt !== null) metaItems.unshift(fmt(t('status.scheduledAt'), scheduledAt));
 
       // The action bar repeats the plan in one line, so the reader can confirm
       // what the button will do without scrolling back through the flow.
       const footMeta = counting
         ? (scheduledAt === null ? t('body.counting') : fmt(t('status.scheduledAt'), scheduledAt))
-        : armed
-          ? bodyText
+        : reserved
+          ? (showing && boardHidden ? t('hero.boardDismissed') : bodyText)
           : (!supported || offline || registryDown || locked || !ready || data.phase === 'failed')
             ? bodyText
-            : fill(t('foot.plan'), String(data.quietSeconds), String(data.countdownSeconds), modeName);
+            : mode === 'display'
+              ? t('foot.planDisplay')
+              : fill(t('foot.plan'), String(data.quietSeconds), String(data.countdownSeconds), modeName);
 
       // The panel refuses to invent a timeout, but it will not hide one either:
       // once a blocker has sat unchanged past the Host's threshold, the reader gets
@@ -1584,9 +1770,11 @@ background-color:rgba(9,11,16,.42);
         h('dd', { className: 'ipa-metricValue' }, String(value)),
       );
 
-      const modeDisabled = !supported || !ready || offline || busy || locked || registryDown;
+      // A board can stay up all night, so a mode card must not turn one click
+      // into a live power countdown. End the display session first.
+      const modeDisabled = !supported || !ready || offline || busy || locked || registryDown || showing;
       // A choice card is a label wrapping the native radio, so the browser owns
-      // the selection, the arrow keys and the "2 of 2" announcement. The card
+      // the selection, the arrow keys and the "3 of 3" announcement. The card
       // only draws it: the description is exposed as the control's description
       // instead of being folded into its name.
       const modeCard = (value, titleKey, descKey, Icon) => {
@@ -1608,8 +1796,8 @@ background-color:rgba(9,11,16,.42);
             onChange: () => {
               if (value === mode) return;
               // While reserved, changing the mode re-arms with it; while idle it
-              // just records what 预约 would do.
-              if (armed) void arm(value);
+              // just records what the action would do.
+              if (reserved) void arm(value);
               else void setMode(value);
             },
           }),
@@ -1628,11 +1816,16 @@ background-color:rgba(9,11,16,.42);
         ['blur', 'background.blur', 'background.blurDesc'],
       ];
 
-      const flowSteps = [
-        ['flow.idle', 'flow.idleDesc', fmt(t('flow.idle'), String(data.quietSeconds))],
-        ['flow.countdown', 'flow.countdownDesc', fmt(t('flow.countdown'), String(data.countdownSeconds))],
-        ['flow.act', 'flow.actDesc', modeName],
-      ];
+      const flowSteps = mode === 'display'
+        ? [
+          ['flow.displayTake', 'flow.displayTakeDesc', t('flow.displayTake')],
+          ['flow.displayWait', 'flow.displayWaitDesc', t('flow.displayWait')],
+        ]
+        : [
+          ['flow.idle', 'flow.idleDesc', fmt(t('flow.idle'), String(data.quietSeconds))],
+          ['flow.countdown', 'flow.countdownDesc', fmt(t('flow.countdown'), String(data.countdownSeconds))],
+          ['flow.act', 'flow.actDesc', modeName],
+        ];
 
       return h('div', { className: 'ipa-page' },
         h('header', { className: 'ipa-pageTop' },
@@ -1678,7 +1871,7 @@ background-color:rgba(9,11,16,.42);
                 'aria-valuetext': dialValue === null ? undefined : fmt(t('countdown.remaining'), String(dialValue)),
               },
                 dialValue === null
-                  ? h('span', { className: 'ipa-heroGlyph' }, h(PowerGlyph, { size: 34 }))
+                  ? h('span', { className: 'ipa-heroGlyph' }, h(mode === 'display' ? BoardGlyph : PowerGlyph, { size: 34 }))
                   : h('svg', { className: 'ipa-heroRing', viewBox: '0 0 100 100', 'aria-hidden': true },
                     h('circle', { className: 'ipa-heroRingTrack', cx: 50, cy: 50, r: RADIUS }),
                     h('circle', {
@@ -1699,10 +1892,11 @@ background-color:rgba(9,11,16,.42);
                 h('span', { className: 'ipa-heroPhase' }, phaseText),
                 bodyText === '' ? null : h('p', { className: 'ipa-heroBody' }, bodyText),
                 waitHidden && h('p', { className: 'ipa-heroBody' }, t('hero.waitDismissed')),
+                boardHidden && h('p', { className: 'ipa-heroBody' }, t('hero.boardDismissed')),
                 stuck && h('p', { className: 'ipa-heroBody ipa-hintStuck' }, fill(t('wait.stuckHint'), Math.floor(blockedFor / 60))),
                 h('div', { className: 'ipa-heroMeta' },
-                  h('span', { className: 'ipa-chip', 'data-tone': armed ? 'accent' : undefined },
-                    h(mode === 'shutdown' ? PowerGlyph : HibernateGlyph, { size: 12 }),
+                  h('span', { className: 'ipa-chip', 'data-tone': reserved ? 'accent' : undefined },
+                    h(mode === 'display' ? BoardGlyph : mode === 'shutdown' ? PowerGlyph : HibernateGlyph, { size: 12 }),
                     modeName,
                   ),
                   ...metaItems.map((text) => h('span', { key: text }, text)),
@@ -1714,20 +1908,24 @@ background-color:rgba(9,11,16,.42);
               metric('metric.inbox', data.busy?.inboxPending ?? 0),
               metric('metric.jobs', data.busy?.jobsRunning ?? 0),
             ),
-            h(Section, { title: t('section.mode'), hint: t('section.modeHint') },
+            h(Section, {
+              title: t('section.mode'),
+              hint: mode === 'display' ? t('section.modeHintDisplay') : t('section.modeHint'),
+            },
               h('div', { className: 'ipa-modeGrid', role: 'radiogroup', 'aria-label': t('section.mode') },
                 modeCard('hibernate', 'mode.hibernate', 'mode.hibernateDesc', HibernateGlyph),
                 modeCard('shutdown', 'mode.shutdown', 'mode.shutdownDesc', PowerGlyph),
+                modeCard('display', 'mode.display', 'mode.displayDesc', BoardGlyph),
               ),
-              // Both notes share one grid cell, so switching mode never moves
+              // Every note shares one grid cell, so switching mode never moves
               // the sections below it.
               h('div', { className: 'ipa-modeNotes' },
-                ...['hibernate', 'shutdown'].map((value) => h('p', {
+                ...['hibernate', 'shutdown', 'display'].map((value) => h('p', {
                   key: value,
                   className: 'ipa-modeNote',
                   'data-active': mode === value || undefined,
                   'aria-hidden': mode !== value,
-                }, t(value === 'shutdown' ? 'note.shutdown' : 'note.hibernate'))),
+                }, t(value === 'shutdown' ? 'note.shutdown' : value === 'display' ? 'note.display' : 'note.hibernate'))),
               ),
             ),
             h(Section, {
@@ -1869,7 +2067,10 @@ background-color:rgba(9,11,16,.42);
               ),
               h('p', { className: 'ipa-colorsHint' }, t('awake.platform')),
             ),
-            h(Section, { title: t('section.flow'), hint: t('section.flowHint') },
+            h(Section, {
+              title: t('section.flow'),
+              hint: mode === 'display' ? t('section.flowHintDisplay') : t('section.flowHint'),
+            },
               h('ol', { className: 'ipa-flowList' },
                 ...flowSteps.map(([titleKey, descKey, title], index) => h('li', { className: 'ipa-flowStep', key: titleKey },
                   h('span', { className: 'ipa-flowNum', 'aria-hidden': true }, String(index + 1)),
@@ -1880,7 +2081,10 @@ background-color:rgba(9,11,16,.42);
             ),
             h(Section, { title: t('section.notes') },
               h('ul', { className: 'ipa-noteList' },
-                ...['note.scope', 'note.autoVoid', 'note.hostRestart', 'note.platform'].map((key) => h('li', { className: 'ipa-noteItem', key }, t(key))),
+                ...(mode === 'display'
+                  ? ['note.scope', 'note.display', 'note.hostRestart', 'note.platform']
+                  : ['note.scope', 'note.autoVoid', 'note.hostRestart', 'note.platform']
+                ).map((key) => h('li', { className: 'ipa-noteItem', key }, t(key))),
               ),
             ),
           ),
@@ -1899,8 +2103,14 @@ background-color:rgba(9,11,16,.42);
                 type: 'button',
                 className: 'ipa-button',
                 disabled: busy || offline,
-                onClick: () => { enterWait?.(); },
+                onClick: () => { enterPresentation?.(); },
               }, h(ExpandGlyph, { size: 14 }), t(waitHidden ? 'page.returnWait' : 'page.openWait')),
+              showing && boardHidden && h('button', {
+                type: 'button',
+                className: 'ipa-button',
+                disabled: busy || offline,
+                onClick: () => { enterPresentation?.(); },
+              }, h(BoardGlyph, { size: 14 }), t('page.returnBoard')),
               stuck && h('button', {
                 type: 'button',
                 className: 'ipa-button',
@@ -1908,22 +2118,26 @@ background-color:rgba(9,11,16,.42);
                 title: fill(t('wait.stuckHint'), Math.floor(blockedFor / 60)),
                 onClick: () => { void force(); },
               }, t(mode === 'shutdown' ? 'wait.force' : 'wait.forceHibernate')),
-              armed
+              reserved
                 ? h('button', {
                   type: 'button',
                   className: 'ipa-button',
                   'data-variant': 'danger',
                   disabled: busy,
                   onClick: () => { void cancel(); },
-                }, t(busy ? 'countdown.cancelling' : 'page.cancel'))
+                }, t(busy
+                  ? (showing ? 'board.cancelling' : 'countdown.cancelling')
+                  : showing ? 'board.cancel' : 'page.cancel'))
                 : h('button', {
                   type: 'button',
                   className: 'ipa-button',
                   'data-variant': 'primary',
                   disabled: !canArm,
                   onClick: () => { void arm(mode); },
-                }, h(mode === 'shutdown' ? PowerGlyph : HibernateGlyph, { size: 15 }),
-                t(busy ? 'page.saving' : (mode === 'shutdown' ? 'page.armShutdown' : 'page.armHibernate'))),
+                }, h(mode === 'display' ? BoardGlyph : mode === 'shutdown' ? PowerGlyph : HibernateGlyph, { size: 15 }),
+                t(busy
+                  ? 'page.saving'
+                  : mode === 'display' ? 'page.armDisplay' : mode === 'shutdown' ? 'page.armShutdown' : 'page.armHibernate')),
             ),
           ),
         ),
@@ -2118,7 +2332,7 @@ background-color:rgba(9,11,16,.42);
       if (owner.current === null) owner.current = {};
       const onExitRef = useRef(onExit);
       onExitRef.current = onExit;
-      // Seed from current fullscreen state so a synchronous arm()/enterWait() or
+      // Seed from current fullscreen state so a synchronous arm()/enterPresentation() or
       // wait->countdown handoff is recognized immediately, while a stale exit
       // fired while windowed is ignored.
       const observedFullscreenRef = useRef(keeper.isFullscreen());
@@ -2435,6 +2649,199 @@ background-color:rgba(9,11,16,.42);
     }
 
     /**
+     * The display-only status board. It shares the takeover surface with the
+     * countdown and the waiting screen, but tells a different story: what the
+     * Host is doing now, what it has seen finish, and when it last confirmed
+     * idle. No power command exists here, so Cancel ends the session instead of
+     * racing an irreversible action.
+     */
+    function PowerStatusBoard({ usePower, cancel, dismiss, t }) {
+      const { data, busy, offline, note, noteCode } = usePower((current) => current);
+      const cancelRef = useRef(null);
+      const dialogRef = useRef(null);
+      const screen = useOverlayScreen({
+        dialogRef,
+        initialFocusRef: cancelRef,
+        onExit: () => {
+          dismiss?.();
+          return true;
+        },
+      });
+      const [submitting, setSubmitting] = useState(false);
+      const [now, setNow] = useState(() => Date.now());
+      useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(timer);
+      }, []);
+
+      const display = data.display ?? null;
+      const available = data.busy?.available !== false;
+      const jobsAvailable = data.busy?.jobsAvailable !== false;
+      const running = available ? Math.max(0, data.busy?.total ?? 0) : 0;
+      const finished = available ? Math.max(0, display?.finished ?? 0) : 0;
+      const total = finished + running;
+      const quietTotal = data.quietSeconds > 0 ? data.quietSeconds : 20;
+      const completedAt = display?.completedAt ?? null;
+      const quietRemaining = Math.max(0, Math.min(quietTotal, display?.quietRemainingSeconds ?? 0));
+      // Zero only means "confirmed" when the Host also stamped a completion.
+      const quietElapsed = completedAt === null && quietRemaining === 0 ? 0 : Math.max(0, quietTotal - quietRemaining);
+      const startedAt = display?.startedAt ?? null;
+      const updatedAt = display?.updatedAt ?? null;
+      const lastChangeAt = display?.lastChangeAt ?? null;
+      const state = !available || display === null
+        ? 'unknown'
+        : running > 0
+          ? 'running'
+          : completedAt !== null
+            ? 'done'
+            : 'quiet';
+
+      const fraction = state === 'running' ? (total > 0 ? finished / total : 0)
+        : state === 'quiet' ? (quietTotal > 0 ? quietElapsed / quietTotal : 0)
+          : state === 'done' ? 1
+            : 0;
+      const progressValue = state === 'quiet' ? quietElapsed : finished;
+      const progressMax = state === 'quiet' ? quietTotal : Math.max(1, total);
+      const progressLabel = state === 'quiet' ? t('wait.quietProgress') : t('board.progressLabel');
+      const supportText = state === 'running'
+        ? fill(t('board.progress'), String(finished), String(total))
+        : state === 'quiet'
+          ? fill(t('wait.quiet'), String(quietElapsed), String(quietTotal))
+          : state === 'done'
+            ? `${fmt(t('board.allDoneAt'), formatClock(completedAt))}${finished > 0 ? ` · ${fill(t('board.progress'), String(finished), String(finished))}` : ''}`
+            : t('board.registry');
+      const headline = state === 'running'
+        ? t('board.running')
+        : state === 'quiet'
+          ? t('board.confirming')
+          : state === 'done'
+            ? t('board.allDone')
+            : t('board.unknown');
+
+      const surface = normalizeBackground(data.backgroundStyle);
+      const customColor = surface === 'solid' ? normalizeColor(data.countdownColor) : null;
+      const ink = customColor === null ? null : isDarkColor(customColor) ? 'light' : 'dark';
+      const stopping = submitting || busy === true;
+      const stop = async () => {
+        if (stopping) return;
+        setSubmitting(true);
+        try {
+          await cancel();
+        } finally {
+          setSubmitting(false);
+        }
+      };
+
+      const parts = [
+        ['agents', 'wait.agents', data.busy?.agentsRunning ?? 0],
+        ['inbox', 'wait.inbox', data.busy?.inboxPending ?? 0],
+        ['jobs', 'wait.jobs', data.busy?.jobsRunning ?? 0],
+      ];
+      const meta = [];
+      if (startedAt !== null) meta.push(['board.sinceLabel', formatClock(startedAt)]);
+      if (startedAt !== null) meta.push(['board.elapsedLabel', formatDuration(Math.max(0, now - startedAt))]);
+      if (updatedAt !== null) meta.push(['board.updatedLabel', formatClock(updatedAt)]);
+      if (lastChangeAt !== null) meta.push(['board.lastChangeLabel', formatClock(lastChangeAt)]);
+      const notes = [t('board.noAction'), t('board.finishedHint')];
+      if (!jobsAvailable) notes.push(t('board.jobsUnavailable'));
+      notes.push(t('note.scope'));
+
+      return h('div', {
+        className: 'ipa-scrim ipa-scrimBoard',
+        ref: dialogRef,
+        'data-background': surface,
+        'data-ink': ink === null ? undefined : ink,
+        'data-state': state,
+        style: customColor === null ? undefined : { '--dsw-alias-bg-overlay': customColor },
+        role: 'dialog',
+        'aria-modal': true,
+        'aria-label': t('board.title'),
+      },
+        h('div', { className: 'ipa-card' },
+          h('div', { className: 'ipa-top' },
+            h('div', { className: 'ipa-statusLine' },
+              h('span', { className: 'ipa-boardStateDot', 'aria-hidden': true }),
+              h('div', { className: 'ipa-eyebrow' },
+                t('board.title'),
+                h('span', { className: 'ipa-eyebrowSub' }, t('board.live')),
+              ),
+            ),
+            h('div', { className: 'ipa-topRight' },
+              screen.supported && !screen.fullscreen && h('button', {
+                type: 'button',
+                className: 'ipa-mirrors',
+                title: t('countdown.fullscreenHint'),
+                onClick: () => screen.request(),
+              }, t('countdown.fullscreen')),
+            ),
+          ),
+          h('div', { className: 'ipa-stage' },
+            state === 'unknown'
+              ? h('div', { className: 'ipa-boardUnknown' }, t('board.registry'))
+              : h('div', { className: 'ipa-boardHero' },
+                h('span', { className: 'ipa-boardNumber' }, String(running)),
+                h('span', { className: 'ipa-boardUnit' }, t('board.tasks')),
+              ),
+            h('div', { className: 'ipa-boardInfo' },
+              h('div', { className: 'ipa-boardHeadline' }, headline),
+              state === 'unknown'
+                ? null
+                : h('div', {
+                  className: 'ipa-boardProgress',
+                  role: 'progressbar',
+                  'aria-label': progressLabel,
+                  'aria-valuemin': 0,
+                  'aria-valuemax': progressMax,
+                  'aria-valuenow': Math.min(progressMax, Math.max(0, Math.round(progressValue))),
+                  'aria-valuetext': supportText,
+                },
+                  h('span', { className: 'ipa-boardFill', style: { transform: `scaleX(${Math.min(1, Math.max(0, fraction))})` } }),
+                ),
+              h('div', { className: 'ipa-boardProgressText' }, supportText),
+              available && running > 0 && h('dl', { className: 'ipa-waitStats', 'aria-label': t('metric.group') },
+                ...parts.map(([part, labelKey, value], index) => h('div', {
+                  className: 'ipa-waitStat',
+                  key: part,
+                  'data-part': part,
+                  style: { '--ipa-stagger': `${90 + index * 70}ms` },
+                },
+                  h('dt', { className: 'ipa-waitStatLabel' },
+                    h('span', { className: 'ipa-waitStatDot', 'aria-hidden': true }),
+                    t(labelKey),
+                  ),
+                  h('dd', { className: 'ipa-waitStatValue' }, String(value)),
+                )),
+              ),
+              meta.length > 0 && h('dl', { className: 'ipa-boardMeta' },
+                ...meta.map(([labelKey, value]) => h('div', { className: 'ipa-boardMetaItem', key: labelKey },
+                  h('dt', { className: 'ipa-boardMetaLabel' }, t(labelKey)),
+                  h('dd', { className: 'ipa-boardMetaValue' }, value),
+                )),
+              ),
+              (offline || note) && h('div', { className: 'ipa-feedback', role: 'alert' },
+                offline ? t('countdown.offline') : `${t('status.failed')}: ${describeFailure(noteCode, note, t)}`),
+            ),
+          ),
+          h('div', { className: 'ipa-bottom' },
+            h('div', { className: 'ipa-notes' },
+              ...notes.map((text, index) => h('p', { className: 'ipa-hint', key: String(index) }, text)),
+            ),
+            h('div', { className: 'ipa-boardActions' },
+              h('button', {
+                type: 'button',
+                className: 'ipa-boardClose',
+                ref: cancelRef,
+                'aria-disabled': stopping || undefined,
+                onClick: () => { void stop(); },
+              }, t(stopping ? 'board.cancelling' : 'board.cancel')),
+              h('span', { className: 'ipa-scopeTag' }, t('board.escHint')),
+            ),
+          ),
+        ),
+      );
+    }
+
+    /**
      * Full-window countdown; the only cancel affordance before an irreversible
      * action. The entire viewport is the warning: a rail drains at the top edge,
      * the hero scales with vmin, and context sits at the corners instead of being
@@ -2705,7 +3112,7 @@ background-color:rgba(9,11,16,.42);
     // only reads `inject` and `apply`, so this adds no runtime behaviour.
     return {
       inject: ['slots', 'locale'],
-      internals: { fmt, formatClock, normalizeBackground, BACKGROUND_STYLES, hasMultipleScreens, mirrorGeometry, mirrorFeatures, readScreenDetails, openMirrorWindows, createMirrorDocument, reduceWaitPresentation, isWaitScreenVisible },
+      internals: { fmt, fill, formatClock, formatDuration, normalizeBackground, normalizeMode, MODES, BACKGROUND_STYLES, hasMultipleScreens, mirrorGeometry, mirrorFeatures, readScreenDetails, openMirrorWindows, createMirrorDocument, reducePresentation, presentationOf, isWaitScreenVisible, isBoardVisible },
       apply(ctx) {
         const runtime = createRuntime(ctx);
         // The rail glyph is rendered outside any injected seat, so it reads the
@@ -2733,7 +3140,7 @@ background-color:rgba(9,11,16,.42);
             await runtime.refresh();
             if (disposed) return;
             const phase = runtime.store.getSnapshot().data.phase;
-            const active = phase === 'armed' || phase === 'counting' || phase === 'executing';
+            const active = phase === 'armed' || phase === 'counting' || phase === 'executing' || phase === 'showing';
             timer = setTimeout(tick, active ? 1000 : 3000);
           };
           tick();
@@ -2771,11 +3178,28 @@ background-color:rgba(9,11,16,.42);
             setFullscreenOnWait: runtime.setFullscreenOnWait,
             setStayAwake: runtime.setStayAwake,
             force: runtime.force,
-            enterWait: runtime.enterWait,
+            enterPresentation: runtime.enterPresentation,
             openPreview: runtime.openPreview,
             refresh: runtime.refresh,
           }),
         }, PowerPage));
+
+        // The display mode owns the screen: it is the whole point of the mode.
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'dsh-goodnight.board',
+          order: 97,
+          locale: NS,
+          inject: () => ({
+            hooks: { power: runtime.store },
+            cancel: runtime.cancel,
+            dismiss: runtime.dismissPresentation,
+          }),
+        }, function BoardWhenShowing({ usePower, cancel, dismiss, t }) {
+          const snapshot = usePower((current) => current);
+          if (!isBoardVisible(snapshot)) return null;
+          return h(PowerStatusBoard, { usePower, cancel, dismiss, t });
+        }));
 
         // The waiting phase can take the whole screen too, when the Host says so.
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
@@ -2787,7 +3211,7 @@ background-color:rgba(9,11,16,.42);
             hooks: { power: runtime.store },
             cancel: runtime.cancel,
             force: runtime.force,
-            dismiss: runtime.dismissWait,
+            dismiss: runtime.dismissPresentation,
           }),
         }, function WaitWhenArmed({ usePower, cancel, force, dismiss, t }) {
           const snapshot = usePower((current) => current);

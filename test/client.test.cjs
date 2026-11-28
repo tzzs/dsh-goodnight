@@ -189,7 +189,8 @@ const baseState = {
   remainingSeconds: 0,
   quietRemainingSeconds: 0,
   deadline: null,
-  busy: { agentsRunning: 0, inboxPending: 0, jobsRunning: 0, total: 0 },
+  busy: { available: true, jobsAvailable: true, agentsRunning: 0, inboxPending: 0, jobsRunning: 0, total: 0 },
+  display: null,
   error: null,
   lastExecution: null,
 }
@@ -213,7 +214,7 @@ function renderEntry(entry, storeValue, actions = {}, ownerProps = {}) {
     setMode: async () => true,
     setBackground: async () => true,
     force: async () => true,
-    enterWait: () => true,
+    enterPresentation: () => true,
     refresh: async () => true,
     ...ownerProps,
     ...actions,
@@ -230,6 +231,7 @@ function renderEntry(entry, storeValue, actions = {}, ownerProps = {}) {
 const rail = byId('goodnight')
 const page = byKey('goodnight')
 const countdown = byId('dsh-goodnight.countdown')
+const board = byId('dsh-goodnight.board')
 
 console.log('=== registrations ===')
 for (const entry of registered) console.log(' ', entry.name, '|', entry.id ?? entry.key ?? '')
@@ -339,7 +341,7 @@ console.log('\n=== page: idle ===')
   check('no redundant total metric', !texts.includes('metric.total') && !joined.includes('metric.total'))
 
   const radios = modeRadiosOf(tree)
-  check('renders two native mode radios', radios.length === 2, String(radios.length))
+  check('renders three native mode radios', radios.length === 3, String(radios.length))
   check('hibernate is checked by default', radios[0]?.props.checked === true)
   check('shutdown is not checked by default', radios[1]?.props.checked === false)
   check('mode radios share one group name', radios[0]?.props.name === 'ipa-mode' && radios[1]?.props.name === 'ipa-mode')
@@ -348,11 +350,11 @@ console.log('\n=== page: idle ===')
   // description reaches the control as a description, not as part of its name.
   const modeLabels = []
   walkElements(tree, (node) => { if (node.props.className === 'ipa-modeCard') modeLabels.push(node) })
-  check('each mode card is a label wrapping its control', modeLabels.length === 2 && modeLabels.every((label) => inputOf(label) !== undefined))
+  check('each mode card is a label wrapping its control', modeLabels.length === 3 && modeLabels.every((label) => inputOf(label) !== undefined))
   check('mode controls name themselves by their title', radios[0]?.props['aria-label'] === 'mode.hibernate', String(radios[0]?.props['aria-label']))
   check('mode controls point at their description', typeof radios[0]?.props['aria-describedby'] === 'string' && radios[0].props['aria-describedby'].length > 0)
   check('the description element exists', findElement(tree, (n) => n.props.id === radios[0]?.props['aria-describedby']) !== undefined)
-  check('describes both modes', texts.includes('mode.hibernateDesc') && texts.includes('mode.shutdownDesc'), joined)
+  check('describes every mode', texts.includes('mode.hibernateDesc') && texts.includes('mode.shutdownDesc') && texts.includes('mode.displayDesc'), joined)
   check('shows the hibernate note for the selected mode', texts.includes('note.hibernate'), joined)
 
   const options = bgOptions(tree)
@@ -827,11 +829,11 @@ console.log('\n=== wait screen: Escape closes the presentation, not the reservat
     busy: load,
   }
 
-  check('a dismissed presentation renders nothing', renderEntry(waitEntry, { data: armed, busy: load, waitDismissed: true }).root === null)
+  check('a dismissed presentation renders nothing', renderEntry(waitEntry, { data: armed, busy: load, presentation: { kind: 'dismissed' } }).root === null)
 
   let dismissed = 0
   let cancelled = 0
-  const { tree } = renderEntry(waitEntry, { data: armed, busy: load, waitDismissed: false }, {
+  const { tree } = renderEntry(waitEntry, { data: armed, busy: load, presentation: { kind: 'auto' } }, {
     dismiss: () => { dismissed += 1 },
     cancel: async () => { cancelled += 1; return true },
   })
@@ -886,7 +888,7 @@ console.log('\n=== Escape leaves the whole presentation, fullscreen included ===
   documentStub.exitFullscreen = () => { exited += 1; fullscreenElement = null; return Promise.resolve() }
 
   let dismissed = 0
-  renderEntry(byId('dsh-goodnight.wait'), { data: armed, busy: loads, waitDismissed: false }, {
+  renderEntry(byId('dsh-goodnight.wait'), { data: armed, busy: loads, presentation: { kind: 'auto' } }, {
     dismiss: () => { dismissed += 1 },
   })
   fire('keydown', { key: 'Escape', preventDefault() {} })
@@ -1269,7 +1271,7 @@ console.log('\n=== background presets: page control ===')
   check('cannot change appearance during execution', presetDisabled(locked.tree).every((disabled) => disabled === true))
   const busy = renderEntry(page, pageState(baseState, { busy: true }))
   check('cannot stack appearance writes', presetDisabled(busy.tree).every((disabled) => disabled === true))
-  check('the two mode radios are unchanged', modeRadiosOf(appearance.tree).length === 2)
+  check('the three mode radios are unchanged', modeRadiosOf(appearance.tree).length === 3)
 }
 
 console.log('\n=== background presets: countdown carries the style ===')
@@ -1376,7 +1378,7 @@ console.log('\n=== background presets: CSS and runtime wiring ===')
   }
 
   let dismissed = 0
-  renderEntry(byId('dsh-goodnight.wait'), { data: armed, busy: loads, waitDismissed: false }, {
+  renderEntry(byId('dsh-goodnight.wait'), { data: armed, busy: loads, presentation: { kind: 'auto' } }, {
     dismiss: () => { dismissed += 1 },
   })
   check('the waiting screen watches fullscreen changes', fsListeners.length > 0, String(fsListeners.length))
@@ -1397,53 +1399,64 @@ console.log('\n=== background presets: CSS and runtime wiring ===')
   delete documentStub.fullscreenElement
 }
 
-console.log('\n=== wait presentation: state machine & visibility ===')
+console.log('\n=== takeover presentation: state machine & visibility ===')
 {
-  const { reduceWaitPresentation, isWaitScreenVisible } = moduleObj.internals
-  check('exports reduceWaitPresentation and isWaitScreenVisible',
-    typeof reduceWaitPresentation === 'function' && typeof isWaitScreenVisible === 'function')
+  const { reducePresentation, isWaitScreenVisible, isBoardVisible } = moduleObj.internals
+  check('exports the presentation helpers',
+    typeof reducePresentation === 'function' && typeof isWaitScreenVisible === 'function' && typeof isBoardVisible === 'function')
 
   const auto = { kind: 'auto' }
   const pinned = { kind: 'pinned' }
   const dismissed = { kind: 'dismissed' }
 
-  check('leaving armed resets pinned and dismissed to auto',
-    reduceWaitPresentation(pinned, { type: 'host-sync', prevPhase: 'armed', nextPhase: 'idle', prevFullscreenOnWait: true, nextFullscreenOnWait: true }).kind === 'auto'
-    && reduceWaitPresentation(dismissed, { type: 'host-sync', prevPhase: 'armed', nextPhase: 'counting', prevFullscreenOnWait: true, nextFullscreenOnWait: true }).kind === 'auto')
-  check('entering armed from non-armed resets to auto',
-    reduceWaitPresentation(dismissed, { type: 'host-sync', prevPhase: 'idle', nextPhase: 'armed', prevFullscreenOnWait: true, nextFullscreenOnWait: true }).kind === 'auto')
+  check('leaving a presentable phase resets pinned and dismissed to auto',
+    reducePresentation(pinned, { type: 'host-sync', prevPhase: 'armed', nextPhase: 'idle', prevFullscreenOnWait: true, nextFullscreenOnWait: true }).kind === 'auto'
+    && reducePresentation(dismissed, { type: 'host-sync', prevPhase: 'showing', nextPhase: 'idle', prevFullscreenOnWait: true, nextFullscreenOnWait: true }).kind === 'auto')
+  check('entering armed or showing from elsewhere resets to auto',
+    reducePresentation(dismissed, { type: 'host-sync', prevPhase: 'idle', nextPhase: 'armed', prevFullscreenOnWait: true, nextFullscreenOnWait: true }).kind === 'auto'
+    && reducePresentation(dismissed, { type: 'host-sync', prevPhase: 'idle', nextPhase: 'showing', prevFullscreenOnWait: true, nextFullscreenOnWait: true }).kind === 'auto')
   check('toggling fullscreenOnWait while armed resets to auto',
-    reduceWaitPresentation(dismissed, { type: 'host-sync', prevPhase: 'armed', nextPhase: 'armed', prevFullscreenOnWait: true, nextFullscreenOnWait: false }).kind === 'auto'
-    && reduceWaitPresentation(pinned, { type: 'host-sync', prevPhase: 'armed', nextPhase: 'armed', prevFullscreenOnWait: false, nextFullscreenOnWait: true }).kind === 'auto')
-  check('unchanged armed phase and fullscreenOnWait preserves dismissed and pinned',
-    reduceWaitPresentation(dismissed, { type: 'host-sync', prevPhase: 'armed', nextPhase: 'armed', prevFullscreenOnWait: true, nextFullscreenOnWait: true }).kind === 'dismissed'
-    && reduceWaitPresentation(pinned, { type: 'host-sync', prevPhase: 'armed', nextPhase: 'armed', prevFullscreenOnWait: false, nextFullscreenOnWait: false }).kind === 'pinned')
-  check('enter pins only while armed',
-    reduceWaitPresentation(dismissed, { type: 'enter', phase: 'armed' }).kind === 'pinned'
-    && reduceWaitPresentation(dismissed, { type: 'enter', phase: 'idle' }).kind === 'auto')
-  check('dismiss hides only while armed',
-    reduceWaitPresentation(pinned, { type: 'dismiss', phase: 'armed' }).kind === 'dismissed'
-    && reduceWaitPresentation(pinned, { type: 'dismiss', phase: 'counting' }).kind === 'auto')
+    reducePresentation(dismissed, { type: 'host-sync', prevPhase: 'armed', nextPhase: 'armed', prevFullscreenOnWait: true, nextFullscreenOnWait: false }).kind === 'auto'
+    && reducePresentation(pinned, { type: 'host-sync', prevPhase: 'armed', nextPhase: 'armed', prevFullscreenOnWait: false, nextFullscreenOnWait: true }).kind === 'auto')
+  check('the fullscreen switch never disturbs a board',
+    reducePresentation(dismissed, { type: 'host-sync', prevPhase: 'showing', nextPhase: 'showing', prevFullscreenOnWait: false, nextFullscreenOnWait: true }).kind === 'dismissed')
+  check('unchanged presentable phase preserves dismissed and pinned',
+    reducePresentation(dismissed, { type: 'host-sync', prevPhase: 'armed', nextPhase: 'armed', prevFullscreenOnWait: true, nextFullscreenOnWait: true }).kind === 'dismissed'
+    && reducePresentation(pinned, { type: 'host-sync', prevPhase: 'showing', nextPhase: 'showing', prevFullscreenOnWait: false, nextFullscreenOnWait: false }).kind === 'pinned')
+  check('enter pins a waiting screen or a board',
+    reducePresentation(dismissed, { type: 'enter', phase: 'armed' }).kind === 'pinned'
+    && reducePresentation(dismissed, { type: 'enter', phase: 'showing' }).kind === 'pinned'
+    && reducePresentation(dismissed, { type: 'enter', phase: 'idle' }).kind === 'auto')
+  check('dismiss hides a waiting screen or a board',
+    reducePresentation(pinned, { type: 'dismiss', phase: 'armed' }).kind === 'dismissed'
+    && reducePresentation(pinned, { type: 'dismiss', phase: 'showing' }).kind === 'dismissed'
+    && reducePresentation(pinned, { type: 'dismiss', phase: 'counting' }).kind === 'auto')
 
-  const armedAuto = { data: { ...baseState, phase: 'armed', fullscreenOnWait: true }, preview: false, waitPresentation: auto }
-  const armedOff = { data: { ...baseState, phase: 'armed', fullscreenOnWait: false }, preview: false, waitPresentation: auto }
-  check('auto follows fullscreenOnWait', isWaitScreenVisible(armedAuto) === true && isWaitScreenVisible(armedOff) === false)
+  const armedAuto = { data: { ...baseState, phase: 'armed', fullscreenOnWait: true }, preview: false, presentation: auto }
+  const armedOff = { data: { ...baseState, phase: 'armed', fullscreenOnWait: false }, preview: false, presentation: auto }
+  check('auto follows fullscreenOnWait for the waiting screen', isWaitScreenVisible(armedAuto) === true && isWaitScreenVisible(armedOff) === false)
   check('pinned shows even when fullscreenOnWait is false',
-    isWaitScreenVisible({ ...armedOff, waitPresentation: pinned }) === true)
+    isWaitScreenVisible({ ...armedOff, presentation: pinned }) === true)
   check('dismissed hides even when fullscreenOnWait is true',
-    isWaitScreenVisible({ ...armedAuto, waitPresentation: dismissed }) === false)
+    isWaitScreenVisible({ ...armedAuto, presentation: dismissed }) === false)
   check('preview suppresses the wait screen',
-    isWaitScreenVisible({ ...armedAuto, preview: true, waitPresentation: pinned }) === false)
+    isWaitScreenVisible({ ...armedAuto, preview: true, presentation: pinned }) === false)
   check('non-armed phases never show the wait screen',
-    isWaitScreenVisible({ data: { ...baseState, phase: 'counting', fullscreenOnWait: true }, waitPresentation: pinned }) === false)
-  check('legacy waitDismissed snapshot stays supported',
-    isWaitScreenVisible({ data: { ...baseState, phase: 'armed', fullscreenOnWait: true }, waitDismissed: true }) === false
-    && isWaitScreenVisible({ data: { ...baseState, phase: 'armed', fullscreenOnWait: true }, waitDismissed: false }) === true)
+    isWaitScreenVisible({ data: { ...baseState, phase: 'counting', fullscreenOnWait: true }, presentation: pinned }) === false)
+  const display = { startedAt: 1000, updatedAt: 2000, finished: 4, completedAt: null, lastChangeAt: 1500, quietRemainingSeconds: 0 }
+  const showingAuto = { data: { ...baseState, phase: 'showing', mode: 'display', display }, preview: false, presentation: auto }
+  check('a board is visible by default regardless of fullscreenOnWait',
+    isBoardVisible(showingAuto) === true && isBoardVisible({ ...showingAuto, data: { ...showingAuto.data, fullscreenOnWait: true } }) === true)
+  check('dismissed hides the board', isBoardVisible({ ...showingAuto, presentation: dismissed }) === false)
+  check('pinned shows the board again', isBoardVisible({ ...showingAuto, presentation: pinned }) === true)
+  check('preview suppresses the board', isBoardVisible({ ...showingAuto, preview: true }) === false)
+  check('non-showing phases never show the board',
+    isBoardVisible({ data: { ...baseState, phase: 'armed' }, presentation: pinned }) === false)
 }
 
-console.log('\n=== runtime: cancel -> re-arm fullscreen, failed arm cleanup, and enterWait ===')
+console.log('\n=== runtime: cancel -> re-arm fullscreen, failed arm cleanup, and enterPresentation ===')
 {
-  const { isWaitScreenVisible } = moduleObj.internals
+  const { isWaitScreenVisible, isBoardVisible } = moduleObj.internals
   const slots = new Map()
   moduleObj.apply({
     effect() { return () => {} },
@@ -1456,6 +1469,7 @@ console.log('\n=== runtime: cancel -> re-arm fullscreen, failed arm cleanup, and
   })
   const pageInjected = slots.get('goodnight')()
   const waitInjected = slots.get('dsh-goodnight.wait')()
+  const boardInjected = slots.get('dsh-goodnight.board')()
   const store = pageInjected.hooks.power
 
   let fsElement = null
@@ -1479,12 +1493,16 @@ console.log('\n=== runtime: cancel -> re-arm fullscreen, failed arm cleanup, and
     if (route === 'goodnight/state') return { ok: true, status: 200, json: async () => ({ ...hostState }) }
     if (route === 'goodnight/arm') {
       const body = JSON.parse(init.body)
-      hostState.phase = 'armed'
+      hostState.phase = body.mode === 'display' ? 'showing' : 'armed'
       hostState.mode = body.mode
+      hostState.display = body.mode === 'display'
+        ? { startedAt: 1000, updatedAt: 2000, finished: 0, completedAt: null, lastChangeAt: 1000, quietRemainingSeconds: 20 }
+        : null
       return { ok: true, status: 200, json: async () => ({ ...hostState }) }
     }
     if (route === 'goodnight/cancel') {
       hostState.phase = 'idle'
+      hostState.display = null
       return { ok: true, status: 200, json: async () => ({ ...hostState }) }
     }
     if (route === 'goodnight/fullscreen') {
@@ -1496,7 +1514,7 @@ console.log('\n=== runtime: cancel -> re-arm fullscreen, failed arm cleanup, and
   }
 
   await pageInjected.refresh()
-  check('enterWait returns false when idle', pageInjected.enterWait() === false)
+  check('enterPresentation returns false when idle', pageInjected.enterPresentation() === false)
 
   fsEvents.length = 0
   const armedOk = await pageInjected.arm('hibernate')
@@ -1506,43 +1524,73 @@ console.log('\n=== runtime: cancel -> re-arm fullscreen, failed arm cleanup, and
 
   waitInjected.dismiss()
   check('dismiss hides wait screen',
-    store.getSnapshot().waitPresentation.kind === 'dismissed' && isWaitScreenVisible(store.getSnapshot()) === false)
+    store.getSnapshot().presentation.kind === 'dismissed' && isWaitScreenVisible(store.getSnapshot()) === false)
 
   fsRequests = 0
   await pageInjected.arm('shutdown')
   check('switching mode while armed+dismissed keeps wait dismissed',
-    store.getSnapshot().waitPresentation.kind === 'dismissed' && store.getSnapshot().data.mode === 'shutdown' && fsRequests === 0,
-    JSON.stringify({ kind: store.getSnapshot().waitPresentation.kind, fsRequests }))
+    store.getSnapshot().presentation.kind === 'dismissed' && store.getSnapshot().data.mode === 'shutdown' && fsRequests === 0,
+    JSON.stringify({ kind: store.getSnapshot().presentation.kind, fsRequests }))
 
   fsExits = 0
   await pageInjected.cancel()
-  check('cancel resets waitPresentation to auto and exits fullscreen immediately',
-    store.getSnapshot().data.phase === 'idle' && store.getSnapshot().waitPresentation.kind === 'auto' && fsExits === 1,
-    JSON.stringify({ phase: store.getSnapshot().data.phase, kind: store.getSnapshot().waitPresentation.kind, fsExits }))
+  check('cancel resets presentation to auto and exits fullscreen immediately',
+    store.getSnapshot().data.phase === 'idle' && store.getSnapshot().presentation.kind === 'auto' && fsExits === 1,
+    JSON.stringify({ phase: store.getSnapshot().data.phase, kind: store.getSnapshot().presentation.kind, fsExits }))
 
   fsEvents.length = 0
   fsRequests = 0
   await pageInjected.arm('shutdown')
   check('re-arm after Escape+cancel requests fullscreen synchronously and shows wait screen again',
-    fsRequests === 1 && fsEvents[0] === 'request' && store.getSnapshot().waitPresentation.kind === 'auto' && isWaitScreenVisible(store.getSnapshot()) === true,
-    JSON.stringify({ fsRequests, fsEvents, kind: store.getSnapshot().waitPresentation.kind }))
+    fsRequests === 1 && fsEvents[0] === 'request' && store.getSnapshot().presentation.kind === 'auto' && isWaitScreenVisible(store.getSnapshot()) === true,
+    JSON.stringify({ fsRequests, fsEvents, kind: store.getSnapshot().presentation.kind }))
 
   await pageInjected.setFullscreenOnWait(false)
   check('toggling fullscreenOnWait off via post hides wait screen',
-    store.getSnapshot().waitPresentation.kind === 'auto' && isWaitScreenVisible(store.getSnapshot()) === false)
+    store.getSnapshot().presentation.kind === 'auto' && isWaitScreenVisible(store.getSnapshot()) === false)
 
   fsElement = null
   fsRequests = 0
-  const entered = pageInjected.enterWait()
-  check('enterWait requests fullscreen synchronously and pins wait screen even with fullscreenOnWait off',
-    entered === true && fsRequests === 1 && store.getSnapshot().waitPresentation.kind === 'pinned' && isWaitScreenVisible(store.getSnapshot()) === true)
+  const entered = pageInjected.enterPresentation()
+  check('enterPresentation requests fullscreen synchronously and pins wait screen even with fullscreenOnWait off',
+    entered === true && fsRequests === 1 && store.getSnapshot().presentation.kind === 'pinned' && isWaitScreenVisible(store.getSnapshot()) === true)
 
   hostState.fullscreenOnWait = true
   await pageInjected.refresh()
-  check('refresh resets waitPresentation on fullscreenOnWait change',
-    store.getSnapshot().waitPresentation.kind === 'auto')
+  check('refresh resets presentation on fullscreenOnWait change',
+    store.getSnapshot().presentation.kind === 'auto')
 
   await pageInjected.cancel()
+  hostState.fullscreenOnWait = false
+  fsElement = null
+  fsRequests = 0
+  fsEvents.length = 0
+  const displayOk = await pageInjected.arm('display')
+  check('display arm always requests fullscreen inside the gesture',
+    displayOk === true && fsRequests === 1 && fsEvents[0] === 'request',
+    JSON.stringify({ displayOk, fsRequests, fsEvents }))
+  check('display arm enters the showing phase and shows the board',
+    store.getSnapshot().data.phase === 'showing' && isBoardVisible(store.getSnapshot()) === true)
+
+  boardInjected.dismiss()
+  check('dismiss hides the board without ending the session',
+    store.getSnapshot().data.phase === 'showing' && isBoardVisible(store.getSnapshot()) === false)
+
+  fsElement = null
+  fsRequests = 0
+  const rearmed = await pageInjected.arm('display')
+  check('an explicit display re-arm shows the board again',
+    rearmed === true && store.getSnapshot().presentation.kind === 'auto' && isBoardVisible(store.getSnapshot()) === true && fsRequests === 1,
+    JSON.stringify({ rearmed, kind: store.getSnapshot().presentation.kind, fsRequests }))
+
+  fsExits = 0
+  await pageInjected.cancel()
+  check('cancel ends the display session and leaves fullscreen',
+    store.getSnapshot().data.phase === 'idle' && store.getSnapshot().data.display === null && fsExits === 1,
+    JSON.stringify({ phase: store.getSnapshot().data.phase, display: store.getSnapshot().data.display, fsExits }))
+
+  hostState.fullscreenOnWait = true
+  await pageInjected.refresh()
   fsElement = null
   fsRequests = 0
   fsExits = 0
@@ -1613,19 +1661,19 @@ console.log('\n=== page: wait re-entry, stuck phase guard, quiet dial, and singl
   let entered = 0
   const armedDismissed = renderEntry(page, pageState(
     { ...baseState, phase: 'armed', fullscreenOnWait: true },
-    { waitPresentation: { kind: 'dismissed' } },
-  ), { enterWait: () => { entered += 1; return true } })
+    { presentation: { kind: 'dismissed' } },
+  ), { enterPresentation: () => { entered += 1; return true } })
   const dismissedFootButtons = footButtonsOf(armedDismissed.tree)
   check('shows return-to-wait button first when armed and dismissed',
     textsOf(dismissedFootButtons[0]).includes('page.returnWait'), textsOf(dismissedFootButtons[0]).join('|'))
   check('hero shows wait-dismissed cue when armed and dismissed',
     textsOf(byClass(armedDismissed.tree, 'ipa-heroText')).includes('hero.waitDismissed'))
   dismissedFootButtons[0]?.props.onClick?.()
-  check('clicking return-to-wait invokes enterWait()', entered === 1, String(entered))
+  check('clicking return-to-wait invokes enterPresentation()', entered === 1, String(entered))
 
   const armedAutoOff = renderEntry(page, pageState(
     { ...baseState, phase: 'armed', fullscreenOnWait: false },
-    { waitPresentation: { kind: 'auto' } },
+    { presentation: { kind: 'auto' } },
   ))
   const openWaitBtn = footButtonsOf(armedAutoOff.tree)[0]
   check('shows open-wait button when armed with fullscreenOnWait off',
@@ -1635,7 +1683,7 @@ console.log('\n=== page: wait re-entry, stuck phase guard, quiet dial, and singl
 
   const armedOffline = renderEntry(page, pageState(
     { ...baseState, phase: 'armed', fullscreenOnWait: true },
-    { offline: true, waitPresentation: { kind: 'dismissed' } },
+    { offline: true, presentation: { kind: 'dismissed' } },
   ))
   check('re-entry button is disabled when offline', footButtonsOf(armedOffline.tree)[0]?.props.disabled === true)
 
@@ -1677,7 +1725,7 @@ console.log('\n=== wait screen: quiet elapsed copy, Tab trap, and fullscreenchan
     fullscreenOnWait: true,
     busy: { available: true, agentsRunning: 0, inboxPending: 0, jobsRunning: 0, total: 0 },
   }
-  const quietRender = renderEntry(waitEntry, { data: quietArmed, waitPresentation: { kind: 'auto' } }, {
+  const quietRender = renderEntry(waitEntry, { data: quietArmed, presentation: { kind: 'auto' } }, {
     t: (key) => (key === 'wait.quiet' ? 'idle %s / %s s' : key),
   })
   const quietTexts = textsOf(quietRender.tree)
@@ -1698,7 +1746,7 @@ console.log('\n=== wait screen: quiet elapsed copy, Tab trap, and fullscreenchan
     fullscreenOnWait: true,
     busy: { available: true, agentsRunning: 1, inboxPending: 0, jobsRunning: 0, total: 1 },
   }
-  const trapRender = renderEntry(waitEntry, { data: stuckArmed, waitPresentation: { kind: 'auto' } })
+  const trapRender = renderEntry(waitEntry, { data: stuckArmed, presentation: { kind: 'auto' } })
   const cta = findElement(trapRender.tree, (n) => n.props.className === 'ipa-cta')
   const escapeBtn = findElement(trapRender.tree, (n) => n.props.className === 'ipa-escape')
   const trapButtons = [cta, escapeBtn]
@@ -1728,7 +1776,7 @@ console.log('\n=== wait screen: quiet elapsed copy, Tab trap, and fullscreenchan
   }
 
   let staleDismissed = 0
-  const staleWait = renderEntry(waitEntry, { data: stuckArmed, waitPresentation: { kind: 'auto' } }, {
+  const staleWait = renderEntry(waitEntry, { data: stuckArmed, presentation: { kind: 'auto' } }, {
     dismiss: () => { staleDismissed += 1 },
   })
   fsElement = null
@@ -1739,7 +1787,7 @@ console.log('\n=== wait screen: quiet elapsed copy, Tab trap, and fullscreenchan
 
   let preMountedDismissed = 0
   fsElement = { tagName: 'HTML' }
-  const preMountedWait = renderEntry(waitEntry, { data: stuckArmed, waitPresentation: { kind: 'auto' } }, {
+  const preMountedWait = renderEntry(waitEntry, { data: stuckArmed, presentation: { kind: 'auto' } }, {
     dismiss: () => { preMountedDismissed += 1 },
   })
   fsElement = null
@@ -1822,6 +1870,246 @@ console.log('\n=== countdown: fullscreen Escape parity, latch, and retry ===')
   delete documentStub.documentElement
   delete documentStub.fullscreenElement
   delete documentStub.exitFullscreen
+}
+
+console.log('\n=== status board: live, quiet, done, and unknown ===')
+{
+  const displayBase = {
+    startedAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_100_000,
+    finished: 0,
+    completedAt: null,
+    lastChangeAt: 1_700_000_050_000,
+    quietRemainingSeconds: 0,
+  }
+  const boardState = (data = {}, extra = {}) => ({
+    data: { ...baseState, phase: 'showing', mode: 'display', display: displayBase, ...data },
+    ready: true,
+    offline: false,
+    busy: false,
+    note: null,
+    noteCode: null,
+    notePhase: null,
+    presentation: { kind: 'auto' },
+    preview: false,
+    ...extra,
+  })
+  const runningBusy = { available: true, jobsAvailable: true, agentsRunning: 2, inboxPending: 3, jobsRunning: 1, total: 6 }
+  const progressbarOf = (tree) => findElement(tree, (node) => node.props.role === 'progressbar')
+  const boardText = (tree) => textsOf(tree).join('|')
+
+  check('board overlay is registered', board?.name === 'shell.overlay' && board?.order === 97,
+    JSON.stringify({ name: board?.name, order: board?.order }))
+  check('nothing renders outside the showing phase',
+    renderEntry(board, { data: baseState, presentation: { kind: 'auto' } }).root === null
+    && renderEntry(board, { data: { ...baseState, phase: 'armed' }, presentation: { kind: 'auto' } }).root === null)
+  check('nothing renders during a countdown preview',
+    renderEntry(board, boardState({}, { preview: true })).root === null)
+
+  const running = renderEntry(board, boardState({
+    busy: runningBusy,
+    display: { ...displayBase, finished: 9 },
+  }))
+  const runningText = boardText(running.tree)
+  const scrim = findElement(running.tree, (node) => typeof node.props.className === 'string' && node.props.className.includes('ipa-scrimBoard'))
+  check('running board is a takeover over the shared surface', scrim !== undefined && scrim.props['data-background'] === 'solid')
+  check('running board names its state', scrim?.props['data-state'] === 'running', scrim?.props['data-state'])
+  check('running board shows the live count', runningText.includes('6') && runningText.includes('board.tasks'), runningText)
+  check('running board names the live work', runningText.includes('board.running'), runningText)
+  const runningBar = progressbarOf(running.tree)
+  check('running board exposes real completion progress',
+    runningBar?.props['aria-valuenow'] === 9 && runningBar?.props['aria-valuemax'] === 15 && runningBar?.props['aria-valuetext'] === 'board.progress',
+    JSON.stringify({ now: runningBar?.props['aria-valuenow'], max: runningBar?.props['aria-valuemax'] }))
+  check('running board reuses the per-kind legend', countClass(running.tree, 'ipa-waitStat') === 3, String(countClass(running.tree, 'ipa-waitStat')))
+  check('running board shows the three live counts', ['2', '3', '1'].every((value) => textsOf(running.tree, []).includes(value)))
+  check('running board stamps start, elapsed, update, and last change',
+    ['board.sinceLabel', 'board.elapsedLabel', 'board.updatedLabel', 'board.lastChangeLabel'].every((key) => runningText.includes(key)), runningText)
+  check('running board repeats the display-only guarantee',
+    runningText.includes('board.noAction') && runningText.includes('board.finishedHint') && runningText.includes('note.scope'), runningText)
+  check('running board shows no power warning', !runningText.includes('note.shutdown') && !runningText.includes('countdown.hint'), runningText)
+
+  const quiet = renderEntry(board, boardState({ display: { ...displayBase, finished: 12, quietRemainingSeconds: 8 } }))
+  const quietScrim = findElement(quiet.tree, (node) => typeof node.props.className === 'string' && node.props.className.includes('ipa-scrimBoard'))
+  const quietBar = progressbarOf(quiet.tree)
+  check('idle inside the quiet window is not called done',
+    quietScrim?.props['data-state'] === 'quiet' && boardText(quiet.tree).includes('board.confirming'), quietScrim?.props['data-state'])
+  check('quiet window reports elapsed and remaining honestly',
+    quietBar?.props['aria-valuemax'] === 20 && quietBar?.props['aria-valuenow'] === 12 && quietBar?.props['aria-valuetext'] === 'wait.quiet',
+    JSON.stringify({ max: quietBar?.props['aria-valuemax'], now: quietBar?.props['aria-valuenow'] }))
+
+  const unconfirmed = renderEntry(board, boardState({ display: { ...displayBase, finished: 12, completedAt: null, quietRemainingSeconds: 0 } }))
+  const unconfirmedBar = progressbarOf(unconfirmed.tree)
+  check('zero remaining without a completion is not a full quiet bar',
+    unconfirmedBar?.props['aria-valuenow'] === 0 && unconfirmedBar?.props['aria-valuetext'] === 'wait.quiet',
+    JSON.stringify({ now: unconfirmedBar?.props['aria-valuenow'] }))
+
+  const done = renderEntry(board, boardState({
+    display: { ...displayBase, finished: 12, completedAt: displayBase.startedAt + 3_600_000 },
+  }))
+  const doneScrim = findElement(done.tree, (node) => typeof node.props.className === 'string' && node.props.className.includes('ipa-scrimBoard'))
+  check('confirmed idle is the done state',
+    doneScrim?.props['data-state'] === 'done' && boardText(done.tree).includes('board.allDone'), doneScrim?.props['data-state'])
+  check('done board keeps the confirmation time', boardText(done.tree).includes('board.allDoneAt'), boardText(done.tree))
+  check('done board keeps the final completion count', progressbarOf(done.tree)?.props['aria-valuenow'] === 12)
+
+  const unknown = renderEntry(board, boardState({
+    busy: { available: false, jobsAvailable: true, agentsRunning: 0, inboxPending: 0, jobsRunning: 0, total: 0 },
+    display: { ...displayBase, finished: 12 },
+  }))
+  const unknownScrim = findElement(unknown.tree, (node) => typeof node.props.className === 'string' && node.props.className.includes('ipa-scrimBoard'))
+  check('a missing registry is an explicit unknown state',
+    unknownScrim?.props['data-state'] === 'unknown' && boardText(unknown.tree).includes('board.registry'), unknownScrim?.props['data-state'])
+  check('the unknown state never claims zero active tasks',
+    !boardText(unknown.tree).includes('board.allDone') && !boardText(unknown.tree).includes('board.running') && progressbarOf(unknown.tree) === undefined)
+
+  const offline = renderEntry(board, boardState({
+    busy: runningBusy,
+    display: { ...displayBase, finished: 9 },
+  }, { offline: true }))
+  check('offline keeps the last numbers but says the connection is gone',
+    boardText(offline.tree).includes('6') && boardText(offline.tree).includes('countdown.offline'), boardText(offline.tree))
+
+  const noJobs = renderEntry(board, boardState({
+    busy: { ...runningBusy, jobsAvailable: false },
+    display: { ...displayBase, finished: 9 },
+  }))
+  check('an unmounted jobs service is disclosed', boardText(noJobs.tree).includes('board.jobsUnavailable'), boardText(noJobs.tree))
+
+  const cancelButton = findElement(running.tree, (node) => node.tag === 'button' && typeof node.props.className === 'string' && node.props.className.includes('ipa-boardClose'))
+  let cancels = 0
+  const cancelRender = renderEntry(board, boardState({ busy: runningBusy }), { cancel: async () => { cancels += 1; return true } })
+  findElement(cancelRender.tree, (node) => node.tag === 'button' && typeof node.props.className === 'string' && node.props.className.includes('ipa-boardClose'))?.props.onClick?.()
+  check('the board has a calm close control', cancelButton !== undefined && textsOf(running.tree).includes('board.escHint'))
+  check('closing the board cancels the Host session', cancels === 1, String(cancels))
+
+  let dismissed = 0
+  let cancelledByEscape = 0
+  renderEntry(board, boardState({ busy: runningBusy }), {
+    dismiss: () => { dismissed += 1 },
+    cancel: async () => { cancelledByEscape += 1; return true },
+  })
+  fire('keydown', { key: 'Escape', preventDefault() {} })
+  check('Escape hides the board without ending the session', dismissed === 1 && cancelledByEscape === 0,
+    JSON.stringify({ dismissed, cancelledByEscape }))
+
+  const glass = renderEntry(board, boardState({ busy: runningBusy }, { data: { ...baseState, phase: 'showing', mode: 'display', display: displayBase, backgroundStyle: 'glass', countdownColor: null } }))
+  check('the board follows the glass preset',
+    findElement(glass.tree, (node) => typeof node.props.className === 'string' && node.props.className.includes('ipa-scrimBoard'))?.props['data-background'] === 'glass')
+  const tinted = renderEntry(board, boardState({ busy: runningBusy }, { data: { ...baseState, phase: 'showing', mode: 'display', display: displayBase, backgroundStyle: 'solid', countdownColor: '#14171d' } }))
+  check('the board carries a pinned colour and its ink',
+    findElement(tinted.tree, (node) => typeof node.props.className === 'string' && node.props.className.includes('ipa-scrimBoard'))?.props['data-ink'] === 'light')
+}
+
+console.log('\n=== status board: fullscreen ===')
+{
+  const display = { startedAt: 1, updatedAt: 2, finished: 0, completedAt: null, lastChangeAt: 1, quietRemainingSeconds: 0 }
+  const showing = {
+    data: { ...baseState, phase: 'showing', mode: 'display', display },
+    ready: true, offline: false, busy: false, note: null, noteCode: null, notePhase: null, presentation: { kind: 'auto' }, preview: false,
+  }
+  let requests = 0
+  let fullscreenElement = null
+  const savedAdd = documentStub.addEventListener
+  const savedRemove = documentStub.removeEventListener
+  documentStub.documentElement = { requestFullscreen: () => { requests += 1; fullscreenElement = { tagName: 'HTML' }; return Promise.resolve() } }
+  Object.defineProperty(documentStub, 'fullscreenElement', { configurable: true, get: () => fullscreenElement })
+  documentStub.exitFullscreen = () => { fullscreenElement = null; return Promise.resolve() }
+  documentStub.addEventListener = () => {}
+  documentStub.removeEventListener = () => {}
+
+  const windowed = renderEntry(board, showing)
+  const fullscreenButton = findElement(windowed.tree, (node) => node.tag === 'button' && textsOf(node).includes('countdown.fullscreen'))
+  check('a windowed board offers the manual fullscreen control', fullscreenButton !== undefined)
+  fullscreenButton?.props.onClick?.()
+  check('the board asks the engine for the whole screen', requests === 1, String(requests))
+
+  fullscreenElement = { tagName: 'HTML' }
+  requests = 0
+  const covering = renderEntry(board, showing)
+  check('a covering board hides the fullscreen control',
+    findElement(covering.tree, (node) => node.tag === 'button' && textsOf(node).includes('countdown.fullscreen')) === undefined)
+  check('a covering board does not ask again', requests === 0)
+
+  delete documentStub.documentElement
+  delete documentStub.fullscreenElement
+  delete documentStub.exitFullscreen
+  documentStub.addEventListener = savedAdd
+  documentStub.removeEventListener = savedRemove
+}
+
+console.log('\n=== page: display mode ===')
+{
+  const idleDisplay = renderEntry(page, pageState({ ...baseState, mode: 'display' }))
+  const idleTexts = textsOf(idleDisplay.tree)
+  const idleJoined = idleTexts.join('|')
+  const displayRadio = modeRadiosOf(idleDisplay.tree).find((node) => node.props.value === 'display')
+  check('the page offers display as a third mode', displayRadio !== undefined && displayRadio.props.checked === true)
+  check('the display action names itself', idleTexts.includes('page.armDisplay'), idleJoined)
+  check('the display plan replaces the countdown plan',
+    idleTexts.includes('foot.planDisplay') && !idleTexts.some((text) => text.includes('foot.plan') && !text.includes('foot.planDisplay')), idleJoined)
+  check('display mode shows its own two-step flow',
+    countClass(idleDisplay.tree, 'ipa-flowStep') === 2 && idleTexts.includes('flow.displayTake') && idleTexts.includes('flow.displayWait'))
+  check('display mode swaps the auto-void note for the display note',
+    idleTexts.includes('note.display') && !idleTexts.includes('note.autoVoid'), idleJoined)
+  check('display mode describes the screen takeover', idleTexts.includes('mode.displayDesc') && idleTexts.includes('section.flowHintDisplay'))
+  check('display mode does not claim a countdown window', !idleTexts.includes('countdown.window'), idleJoined)
+
+  const showingBusy = renderEntry(page, pageState({
+    ...baseState,
+    phase: 'showing',
+    mode: 'display',
+    display: { startedAt: 1000, updatedAt: 2000, finished: 4, completedAt: null, lastChangeAt: 1500, quietRemainingSeconds: 0 },
+    busy: { available: true, jobsAvailable: true, agentsRunning: 2, inboxPending: 1, jobsRunning: 0, total: 3 },
+  }, { presentation: { kind: 'auto' } }))
+  const showingTexts = textsOf(showingBusy.tree)
+  const showingJoined = showingTexts.join('|')
+  check('the page reports the board and its live count',
+    showingTexts.includes('status.showing') && showingJoined.includes('3'), showingJoined)
+  check('a live board offers cancel instead of another arm', showingTexts.includes('board.cancel') && !showingTexts.includes('page.armDisplay'))
+  check('a live board does not call itself a schedule', !showingTexts.includes('page.cancel'), showingJoined)
+  check('power modes cannot be armed from a live board',
+    modeRadiosOf(showingBusy.tree).every((radio) => radio.props.disabled === true), JSON.stringify(modeRadiosOf(showingBusy.tree).map((radio) => radio.props.disabled)))
+  check('the page keeps its per-kind counters while the board runs', countClass(showingBusy.tree, 'ipa-metric') === 3)
+
+  let entered = 0
+  const hidden = renderEntry(page, pageState({
+    ...baseState,
+    phase: 'showing',
+    mode: 'display',
+    display: { startedAt: 1000, updatedAt: 2000, finished: 4, completedAt: null, lastChangeAt: 1500, quietRemainingSeconds: 0 },
+  }, { presentation: { kind: 'dismissed' } }), { enterPresentation: () => { entered += 1; return true } })
+  const hiddenTexts = textsOf(hidden.tree)
+  check('a hidden board is explained on the page',
+    hiddenTexts.includes('hero.boardDismissed') && hiddenTexts.includes('page.returnBoard'), hiddenTexts.join('|'))
+  const backButton = findElement(hidden.tree, (node) => node.tag === 'button' && textsOf(node).includes('page.returnBoard'))
+  backButton?.props.onClick?.()
+  check('the page offers the way back to the board', backButton !== undefined && entered === 1, String(entered))
+  check('the board marks the rail entry as active',
+    classesOf(renderEntry(rail, { data: { ...baseState, phase: 'showing', mode: 'display' } }).tree).some((name) => name.includes('ipa-railDot')))
+}
+
+console.log('\n=== display helpers ===')
+{
+  const { formatDuration, normalizeMode } = moduleObj.internals
+  check('formats a sub-hour duration', formatDuration(65_000) === '1:05', formatDuration(65_000))
+  check('formats an hour-long duration', formatDuration(3_600_000 + 5_000) === '1:00:05', formatDuration(3_600_000 + 5_000))
+  check('clamps a negative duration to zero', formatDuration(-5) === '0:00', formatDuration(-5))
+  check('an invalid duration is zero', formatDuration(Number.NaN) === '0:00', formatDuration(Number.NaN))
+  check('only the three modes are accepted', normalizeMode('display') === 'display' && normalizeMode('explode') === 'shutdown')
+}
+
+console.log('\n=== status board: CSS ===')
+{
+  const css = require('node:fs').readFileSync(process.argv[2] ?? require('node:path').join(__dirname, '..', 'client.js'), 'utf8')
+  check('the board track spans the info column', css.includes('.ipa-boardProgress{width:100%;height:'))
+  check('the board meta resets the dd margin', css.includes('.ipa-boardMetaValue{margin:0;'))
+  check('the board track moves with transform', css.includes('.ipa-boardFill{display:block;width:100%;height:100%;transform-origin:left center'))
+  check('the board number scales with the viewport', css.includes('.ipa-boardNumber{font-size:clamp(96px,20vmin,280px)'))
+  check('the board respects reduced motion', css.includes('@media (prefers-reduced-motion:reduce){.ipa-boardFill{transition:none}}'))
+  check('the board reflows under a narrow window', css.includes('.ipa-boardInfo{width:100%;min-width:0;align-items:center;text-align:center}'))
+  check('the mode grid holds three cards', css.includes('.ipa-modeGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))'))
+  check('the done state has a success accent with a fallback',
+    css.includes('.ipa-scrimBoard[data-state=done] .ipa-boardFill') && css.includes('var(--dsw-alias-state-success-primary,var(--dsw-alias-brand-primary))'))
 }
 
 console.log('\n=== CSS: layout fixes ===')
