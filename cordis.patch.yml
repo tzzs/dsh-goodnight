@@ -4,6 +4,7 @@
       config:
         countdownSeconds: 60
         quietSeconds: 20
+        # defaultMode: shutdown | hibernate | display. Display never runs a power command.
         defaultMode: shutdown
         backgroundStyle: solid
         countdownColor: null
